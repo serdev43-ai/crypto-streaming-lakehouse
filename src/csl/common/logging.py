@@ -8,7 +8,6 @@ by them in `docker compose logs | jq`.
 from __future__ import annotations
 
 import logging
-import sys
 
 import structlog
 
@@ -30,12 +29,18 @@ def configure_logging(level: str = "INFO", *, json: bool = True) -> None:
         wrapper_class=structlog.make_filtering_bound_logger(
             logging.getLevelNamesMapping().get(level.upper(), logging.INFO)
         ),
-        logger_factory=structlog.PrintLoggerFactory(file=sys.stdout),
+        # No fixed file: each call resolves sys.stdout, which keeps pytest capture working.
+        logger_factory=structlog.PrintLoggerFactory(),
         cache_logger_on_first_use=False,
     )
 
 
 def get_logger(name: str) -> structlog.typing.FilteringBoundLogger:
-    """Named logger; the name shows up as `logger` in every line."""
-    logger: structlog.typing.FilteringBoundLogger = structlog.get_logger().bind(logger=name)
+    """Named logger; the name shows up as `logger_name` in every line.
+
+    Initial values are passed to get_logger (not `.bind()`): that keeps structlog's lazy proxy,
+    so module-level loggers created at import time pick up `configure_logging()` called later
+    in main(). `.bind()` would freeze the default (console) configuration at import.
+    """
+    logger: structlog.typing.FilteringBoundLogger = structlog.get_logger(logger_name=name)
     return logger
