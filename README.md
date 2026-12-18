@@ -12,7 +12,7 @@ A real-time market-data lakehouse: live Binance spot trades and best bid/ask quo
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Scaffolding, tooling, CI, real recorded Binance sample | done |
-| 2 | Redpanda + Schema Registry, resilient async producer | in progress |
+| 2 | Redpanda + Schema Registry, resilient async producer | in progress: producer, schemas and tests done; compose stack not yet run |
 | 3 | Object store + Iceberg REST catalog, Spark bronze/silver | — |
 | 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | — |
 | 5 | Replay, historical backfill, maintenance, DQ, scheduling | — |
@@ -64,7 +64,7 @@ make install      # uv sync + pre-commit hooks
 make lint test    # ruff, mypy, unit tests
 ```
 
-The compose stack arrives in Phase 2 (`make up`).
+Run the producer's read path against live Binance without Docker: see [the live smoke evidence](docs/evidence/producer_live_smoke_2026-12-18.txt). The compose stack (`make up`: Redpanda, Schema Registry, Console, producer) is being brought up in Phase 2.
 
 ## RAM budget
 
