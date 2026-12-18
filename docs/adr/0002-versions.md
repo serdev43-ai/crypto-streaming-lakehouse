@@ -61,7 +61,7 @@ The brief assumed 10–12 GB for Docker. With 7.65 GiB the `lite` profile target
 | redpandadata/redpanda | v26.3.2 | yes (multi-arch) | Docker Hub, 2026-12-18 | broker, Schema Registry, topic init (`rpk`) |
 | redpandadata/console | v3.15.0 | yes (multi-arch) | Docker Hub, 2026-12-18 | topic/schema browser |
 | python | 3.12.16-slim-trixie | yes (multi-arch) | Docker Hub, 2026-12-18 | producer runtime base |
-| ghcr.io/astral-sh/uv | 0.14.0 | TODO: confirm on first build | PyPI latest uv, 2026-12-18 | dependency install in the producer build stage |
+| ghcr.io/astral-sh/uv | 0.14.0 | yes (pulled linux/arm64) | PyPI latest uv, 2026-12-18 | dependency install in the producer build stage |
 
 Object store, Iceberg catalog, Spark, ClickHouse, Grafana and Prometheus follow in Phases 3–6.
 

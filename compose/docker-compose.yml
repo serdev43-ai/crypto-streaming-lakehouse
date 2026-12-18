@@ -1,0 +1,127 @@
+# crypto-streaming-lakehouse — local platform.
+# Run through the Makefile (`make up`), which passes --project-directory . so paths below are
+# relative to the repo root and `.env` is read from there.
+#
+# Profiles: lite (default laptop stack) · full (extras, more RAM). Every service has mem_limit;
+# measured numbers live in the README RAM table.
+
+name: csl
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  redpanda:
+    <<: *defaults
+    image: redpandadata/redpanda:v26.3.2
+    profiles: [lite, full]
+    # Single node in dev-container mode: one core, 1 GB for the Seastar allocator, no fsync
+    # tuning. Same Kafka API as Apache Kafka / MSK, plus a built-in Schema Registry.
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      - --overprovisioned
+      - --default-log-level=warn
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+      - --schema-registry-addr=internal://0.0.0.0:8081
+      - --rpc-addr=redpanda:33145
+      - --advertise-rpc-addr=redpanda:33145
+    ports:
+      - "19092:19092"   # Kafka API for clients on the host
+      - "8081:8081"     # Schema Registry
+      - "9644:9644"     # Admin API, /public_metrics for Prometheus
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' && curl -fsS http://localhost:8081/subjects >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  topics-init:
+    image: redpandadata/redpanda:v26.3.2
+    profiles: [lite, full]
+    entrypoint: ["/bin/bash", "/init/init-topics.sh"]
+    environment:
+      RPK_BROKERS: redpanda:9092
+      TOPIC_PARTITIONS: ${TOPIC_PARTITIONS:-6}
+      TOPIC_RETENTION_MS: ${TOPIC_RETENTION_MS:-604800000}
+      TOPIC_RETENTION_BYTES: ${TOPIC_RETENTION_BYTES:-268435456}
+      TOPIC_SEGMENT_BYTES: ${TOPIC_SEGMENT_BYTES:-33554432}
+    volumes:
+      - ./compose/redpanda/init-topics.sh:/init/init-topics.sh:ro
+    mem_limit: 128m
+    restart: "no"
+    depends_on:
+      redpanda: {condition: service_healthy}
+
+  schemas-init:
+    image: csl-producer:dev
+    build:
+      context: .
+      dockerfile: compose/producer/Dockerfile
+    profiles: [lite, full]
+    # Ops step, separate from the producer: registers every schema and sets BACKWARD.
+    command: ["python", "-m", "csl.common.schemas", "register"]
+    environment:
+      SCHEMA_REGISTRY_URL: http://redpanda:8081
+    mem_limit: 128m
+    restart: "no"
+    healthcheck: {disable: true}
+    depends_on:
+      redpanda: {condition: service_healthy}
+
+  redpanda-console:
+    <<: *defaults
+    image: redpandadata/console:v3.15.0
+    profiles: [lite, full]
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      SCHEMAREGISTRY_ENABLED: "true"
+      SCHEMAREGISTRY_URLS: http://redpanda:8081
+      REDPANDA_ADMINAPI_ENABLED: "true"
+      REDPANDA_ADMINAPI_URLS: http://redpanda:9644
+    ports:
+      # 8090 on the host: 8080 is the usual Airflow/Spark/Trino port and clashes on dev laptops.
+      - "${CONSOLE_HOST_PORT:-8090}:8080"
+    mem_limit: 256m
+    depends_on:
+      redpanda: {condition: service_healthy}
+
+  producer:
+    <<: *defaults
+    image: csl-producer:dev
+    build:
+      context: .
+      dockerfile: compose/producer/Dockerfile
+    profiles: [lite, full]
+    env_file: [.env]
+    environment:
+      # Container-network addresses override the host defaults from .env.
+      KAFKA_BOOTSTRAP: redpanda:9092
+      SCHEMA_REGISTRY_URL: http://redpanda:8081
+      PRODUCER_ID: producer-1
+      GAPS_FILE: /data/gaps/gaps.jsonl
+      REPLAY_FILE: /app/replay/ws_sample.jsonl
+    ports:
+      - "8000:8000"   # /metrics and /healthz
+    volumes:
+      - producer-gaps:/data/gaps
+    mem_limit: 256m
+    stop_grace_period: 30s
+    depends_on:
+      topics-init: {condition: service_completed_successfully}
+      schemas-init: {condition: service_completed_successfully}
+
+volumes:
+  redpanda-data:
+  producer-gaps:
