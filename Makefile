@@ -1,0 +1,85 @@
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+# --project-directory . makes compose read .env from the repo root and resolve paths from it.
+COMPOSE := docker compose --project-directory . -f compose/docker-compose.yml -p csl
+UV := uv run
+
+SAMPLE_SYMBOLS ?= btcusdt,solusdt,atomusdt
+SAMPLE_SECONDS ?= 90
+
+.PHONY: help
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+##@ Python
+.PHONY: install
+install: ## Install deps (uv sync) and pre-commit hooks
+	uv sync
+	$(UV) pre-commit install --hook-type pre-commit --hook-type commit-msg
+
+.PHONY: lint
+lint: ## ruff lint + format check + mypy (strict on src/)
+	$(UV) ruff check .
+	$(UV) ruff format --check .
+	$(UV) mypy
+
+.PHONY: fmt
+fmt: ## Auto-fix lint and format code
+	$(UV) ruff check --fix .
+	$(UV) ruff format .
+
+.PHONY: typecheck
+typecheck: ## mypy only
+	$(UV) mypy
+
+.PHONY: test
+test: ## Unit tests with coverage (no Docker, no network)
+	$(UV) pytest -m "not integration and not live" --cov --cov-report=term
+
+.PHONY: test-int
+test-int: ## Integration tests (needs the compose stack: make up)
+	$(UV) pytest -m integration -v
+
+.PHONY: record-sample
+record-sample: ## Record live Binance WS messages into tests/fixtures/ws_sample.jsonl
+	$(UV) python scripts/record_ws_sample.py --symbols $(SAMPLE_SYMBOLS) --seconds $(SAMPLE_SECONDS) \
+		--out tests/fixtures/ws_sample.jsonl --max-lines 500
+
+##@ Stack
+.env:
+	cp .env.example .env
+
+.PHONY: up
+up: .env ## Start the lite profile (default)
+	$(COMPOSE) --profile lite up -d --build --wait
+
+.PHONY: up-full
+up-full: .env ## Start the full profile (more RAM)
+	$(COMPOSE) --profile lite --profile full up -d --build --wait
+
+.PHONY: down
+down: ## Stop containers (volumes are kept)
+	$(COMPOSE) --profile '*' down
+
+.PHONY: nuke
+nuke: ## Stop containers AND delete volumes (asks first)
+	@read -r -p "Delete all csl volumes (Kafka data, lakehouse, checkpoints)? [y/N] " ans; \
+	if [[ "$$ans" == "y" ]]; then $(COMPOSE) --profile '*' down -v --remove-orphans; else echo "aborted"; fi
+
+.PHONY: logs
+logs: ## Follow logs (S=service to filter)
+	$(COMPOSE) logs -f --tail=100 $(S)
+
+.PHONY: ps
+ps: ## Container status
+	$(COMPOSE) ps
+
+.PHONY: stats
+stats: ## One-shot memory/CPU per container (for the README RAM table)
+	docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}' \
+		$$($(COMPOSE) ps -q)
+
+.PHONY: demo
+demo: ## End-to-end demo (arrives in Phase 6)
+	@echo "demo: not implemented yet (Phase 6)"
