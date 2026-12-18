@@ -46,8 +46,24 @@ The brief assumed 10–12 GB for Docker. With 7.65 GiB the `lite` profile target
 | actions/checkout | v7 (latest release v7.0.1) |
 | astral-sh/setup-uv | v10 (latest release v10.4.2) |
 
+## Python (Phase 2)
+
+| Package | Version | Role |
+|---|---|---|
+| confluent-kafka[avro,schemaregistry] | 2.16.2 (librdkafka 2.16.0) | Kafka producer, Avro serde, Schema Registry client |
+| fastavro | 1.14.0 | Avro encoding (pulled in by confluent-kafka) |
+| prometheus-client | 0.27.0 | `/metrics` |
+
 ## Containers
-Added from Phase 2 on (Redpanda, Console, object store, Iceberg catalog, Spark, ClickHouse, Grafana, Prometheus).
+
+| Image | Tag | arm64 | Checked | Used for |
+|---|---|---|---|---|
+| redpandadata/redpanda | v26.3.2 | yes (multi-arch) | Docker Hub, 2026-12-18 | broker, Schema Registry, topic init (`rpk`) |
+| redpandadata/console | v3.15.0 | yes (multi-arch) | Docker Hub, 2026-12-18 | topic/schema browser |
+| python | 3.12.16-slim-trixie | yes (multi-arch) | Docker Hub, 2026-12-18 | producer runtime base |
+| ghcr.io/astral-sh/uv | 0.14.0 | TODO: confirm on first build | PyPI latest uv, 2026-12-18 | dependency install in the producer build stage |
+
+Object store, Iceberg catalog, Spark, ClickHouse, Grafana and Prometheus follow in Phases 3–6.
 
 ## Consequences
 - Upgrades are deliberate: bump, run `make lint test test-int`, update this table.

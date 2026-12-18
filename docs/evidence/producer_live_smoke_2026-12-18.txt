@@ -1,0 +1,12 @@
+# Live read-path smoke test — 2026-12-18T14:25:50Z
+# ShardSupervisor + Router against wss://data-stream.binance.vision, 15 symbols x {trade,bookTicker},
+# 20 s run, rotate_after_s=10 to force one make-before-break rotation; Kafka replaced by an in-memory sink.
+# Script: the same calls as csl.producer.main without KafkaSink.
+
+2026-12-18 16:25:52 [info     ] ws_connected                   [csl.producer.ws] session=shard-0/s1
+2026-12-18 16:26:02 [info     ] ws_rotation_start              [csl.producer.ws] old=shard-0/s1 reason=rotation shard=shard-0
+2026-12-18 16:26:03 [info     ] ws_connected                   [csl.producer.ws] session=shard-0/s2
+2026-12-18 16:26:08 [info     ] ws_rotation_done               [csl.producer.ws] new=shard-0/s2 old=shard-0/s1 reason=rotation shard=shard-0
+streams 30 records {'quotes': 10662, 'trades': 1588}
+symbols_with_trades 14 duplicate_trades 0
+gaps_open {}
