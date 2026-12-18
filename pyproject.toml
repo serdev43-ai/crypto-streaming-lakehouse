@@ -11,6 +11,8 @@ dependencies = [
   "pydantic>=2.14,<3",
   "pydantic-settings>=2.16,<3",
   "structlog>=26.1",
+  "confluent-kafka[avro,schemaregistry]>=2.16,<3",
+  "prometheus-client>=0.27,<0.28",
 ]
 
 [dependency-groups]
@@ -42,6 +44,10 @@ src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "PLE", "PLW", "PLC", "RUF", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests poll simple predicates with a deadline; an Event per condition would hide intent.
+"tests/**" = ["ASYNC109", "ASYNC110"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["csl"]

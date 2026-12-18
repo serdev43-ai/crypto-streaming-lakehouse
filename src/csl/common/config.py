@@ -38,6 +38,29 @@ class Settings(BaseSettings):
     topic_quotes: str = "md.quotes.v1"
     topic_dlq: str = "md.dlq.v1"
     topic_trades_backfill: str = "md.trades.backfill.v1"
+    # Prod mode: schemas are registered by ops/CI (`make schemas-register`), never by the producer.
+    schema_auto_register: bool = False
+
+    # --- Producer ---
+    producer_id: str = ""  # empty → "<hostname>-<pid>"
+    producer_source: str = Field(default="ws", pattern="^(ws|replay)$")
+    replay_file: str = "tests/fixtures/ws_sample.jsonl"
+    replay_speed: float = Field(default=1.0, ge=0)  # 0 = as fast as possible
+    streams: Annotated[tuple[str, ...], NoDecode] = ("trade", "bookTicker")
+    max_streams_per_connection: int = Field(default=1024, ge=1)
+    ws_read_timeout_s: float = Field(default=30.0, gt=0)
+    ws_open_timeout_s: float = Field(default=15.0, gt=0)
+    ws_rotate_after_s: float = Field(default=23 * 3600 + 50 * 60, gt=0)
+    backoff_base_s: float = Field(default=1.0, gt=0)
+    backoff_cap_s: float = Field(default=60.0, gt=0)
+    backoff_reset_after_s: float = Field(default=60.0, gt=0)
+    queue_max: int = Field(default=10_000, ge=1)
+    gap_grace_s: float = Field(default=5.0, ge=0)
+    gaps_file: str = "data/gaps/gaps.jsonl"
+    metrics_port: int = 8000
+    health_max_message_age_s: float = Field(default=60.0, gt=0)
+    kafka_linger_ms: int = Field(default=20, ge=0)
+    kafka_compression: str = "zstd"
 
     # --- Object storage + Iceberg catalog ---
     s3_endpoint: str = "http://localhost:9000"
@@ -70,6 +93,13 @@ class Settings(BaseSettings):
             if len(set(cleaned)) != len(cleaned):
                 raise ValueError("SYMBOLS contains duplicates")
             return cleaned
+        return value
+
+    @field_validator("streams", mode="before")
+    @classmethod
+    def _split_streams(cls, value: object) -> object:
+        if isinstance(value, str):
+            return tuple(v.strip() for v in value.split(",") if v.strip())
         return value
 
     @field_validator("log_level")
