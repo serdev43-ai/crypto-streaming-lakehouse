@@ -13,6 +13,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
@@ -225,7 +226,9 @@ class Router:
 
 
 def decimal_default(value: object) -> str:
-    """json.dumps helper for debugging output that contains Decimals."""
+    """json.dumps helper for debugging output: Decimals and decoded Avro timestamps."""
     if isinstance(value, Decimal):
         return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
     raise TypeError(type(value).__name__)
