@@ -46,6 +46,22 @@ record-sample: ## Record live Binance WS messages into tests/fixtures/ws_sample.
 	$(UV) python scripts/record_ws_sample.py --symbols $(SAMPLE_SYMBOLS) --seconds $(SAMPLE_SECONDS) \
 		--out tests/fixtures/ws_sample.jsonl --max-lines 500
 
+.PHONY: schemas-register
+schemas-register: ## Register Avro schemas in Schema Registry and set BACKWARD compatibility
+	$(UV) python -m csl.common.schemas register
+
+.PHONY: schemas-check
+schemas-check: ## Test local schemas for compatibility with the registry (exit 1 if not)
+	$(UV) python -m csl.common.schemas check
+
+.PHONY: peek-trades
+peek-trades: ## Print the next 5 Avro records from md.trades.v1 (N=5, TOPIC=...)
+	$(UV) python scripts/peek.py $(or $(TOPIC),md.trades.v1) -n $(or $(N),5)
+
+.PHONY: producer-local
+producer-local: ## Run the producer on the host against the compose broker
+	$(UV) python -m csl.producer.main
+
 ##@ Stack
 .env:
 	cp .env.example .env

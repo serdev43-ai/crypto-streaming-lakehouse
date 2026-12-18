@@ -1,0 +1,16 @@
+{
+  "type": "record",
+  "name": "QuoteV1",
+  "namespace": "csl.md",
+  "doc": "Best bid/ask (bookTicker) update from Binance spot. Key = symbol. Spot bookTicker has no exchange event time, so ingest_ts is the quote's event time.",
+  "fields": [
+    {"name": "symbol", "type": "string", "doc": "Upper-case Binance symbol."},
+    {"name": "update_id", "type": "long", "doc": "Order book update id (u). Natural key with symbol."},
+    {"name": "bid_px", "type": {"type": "bytes", "logicalType": "decimal", "precision": 28, "scale": 8}, "doc": "Best bid price."},
+    {"name": "bid_qty", "type": {"type": "bytes", "logicalType": "decimal", "precision": 28, "scale": 8}, "doc": "Best bid quantity."},
+    {"name": "ask_px", "type": {"type": "bytes", "logicalType": "decimal", "precision": 28, "scale": 8}, "doc": "Best ask price."},
+    {"name": "ask_qty", "type": {"type": "bytes", "logicalType": "decimal", "precision": 28, "scale": 8}, "doc": "Best ask quantity."},
+    {"name": "ingest_ts", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "When our producer received the frame; used as event time."},
+    {"name": "producer_id", "type": "string", "doc": "Producer instance (host-pid)."}
+  ]
+}

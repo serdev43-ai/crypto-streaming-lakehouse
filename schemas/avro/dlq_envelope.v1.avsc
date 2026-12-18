@@ -1,0 +1,14 @@
+{
+  "type": "record",
+  "name": "DlqEnvelopeV1",
+  "namespace": "csl.md",
+  "doc": "A message that could not be parsed, validated or serialised. Kept verbatim so it can be inspected and re-driven.",
+  "fields": [
+    {"name": "raw_payload", "type": "string", "doc": "Original payload; binary payloads are base64-encoded and prefixed with 'base64:'."},
+    {"name": "error_type", "type": "string", "doc": "Short machine-readable class, e.g. validation, json, unsupported_stream, serialization."},
+    {"name": "error_message", "type": "string", "doc": "Human-readable error, truncated to 2000 characters."},
+    {"name": "stage", "type": "string", "doc": "producer | spark."},
+    {"name": "stream", "type": ["null", "string"], "default": null, "doc": "Source stream or topic if known."},
+    {"name": "ts", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "When the failure was recorded."}
+  ]
+}
