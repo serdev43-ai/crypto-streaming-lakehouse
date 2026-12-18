@@ -1,0 +1,61 @@
+# Drill: producer network loss — 2026-12-18T14:55:54Z
+# docker network disconnect for 45 s (> WS_READ_TIMEOUT_S=30), then reconnect.
+# Kafka is on the same network, so librdkafka also buffers during the outage.
+
+## metrics before
+producer_messages_sent_total{topic="md.quotes.v1"} 47943.0
+producer_messages_sent_total{topic="md.trades.v1"} 10753.0
+producer_ws_connected 1.0
+missing_trades_total(sum over symbols)=0
+
+$ docker network disconnect csl_default csl-producer-1   # 14:55:54
+$ docker network connect csl_default csl-producer-1      # 14:56:39
+
+## metrics after (+40 s)
+producer_messages_sent_total{topic="md.quotes.v1"} 77761.0
+producer_messages_sent_total{topic="md.trades.v1"} 17316.0
+producer_reconnects_total{reason="connect_error"} 5.0
+producer_reconnects_total{reason="read_timeout"} 1.0
+producer_trade_id_gaps_total{symbol="adausdt"} 1.0
+producer_trade_id_gaps_total{symbol="atomusdt"} 1.0
+producer_trade_id_gaps_total{symbol="avaxusdt"} 1.0
+producer_trade_id_gaps_total{symbol="bnbusdt"} 1.0
+producer_trade_id_gaps_total{symbol="btcusdt"} 1.0
+producer_trade_id_gaps_total{symbol="dogeusdt"} 1.0
+producer_trade_id_gaps_total{symbol="ethusdt"} 1.0
+producer_trade_id_gaps_total{symbol="linkusdt"} 1.0
+producer_trade_id_gaps_total{symbol="ltcusdt"} 1.0
+producer_trade_id_gaps_total{symbol="nearusdt"} 1.0
+producer_trade_id_gaps_total{symbol="solusdt"} 1.0
+producer_trade_id_gaps_total{symbol="trxusdt"} 1.0
+producer_trade_id_gaps_total{symbol="uniusdt"} 1.0
+producer_trade_id_gaps_total{symbol="xrpusdt"} 1.0
+producer_ws_connected 1.0
+missing_trades_total(sum over symbols)=15831
+
+## /healthz
+{"ok": true, "mode": "ws", "ws_connected": true, "last_message_age_s": 0.0, "writer_alive": true, "replay_done": false}
+
+## producer log (ws_* events, first 3 gap events)
+{"session": "shard-0/s1", "timeout_s": 30.0, "event": "ws_read_timeout", "timestamp": "2026-12-18T14:56:24.336902Z"}
+{"shard": "shard-0", "reason": "read_timeout", "lifetime_s": 77.3, "event": "ws_session_ended", "timestamp": "2026-12-18T14:56:29.348211Z"}
+{"session": "shard-0/s2", "error": "gaierror(-3, 'Temporary failure in name resolution')", "event": "ws_connect_error", "timestamp": "2026-12-18T14:56:29.354297Z"}
+{"shard": "shard-0", "attempt": 1, "delay_s": 0.06, "event": "ws_backoff", "timestamp": "2026-12-18T14:56:29.354619Z"}
+{"session": "shard-0/s3", "error": "gaierror(-3, 'Temporary failure in name resolution')", "event": "ws_connect_error", "timestamp": "2026-12-18T14:56:29.423269Z"}
+{"shard": "shard-0", "attempt": 2, "delay_s": 1.19, "event": "ws_backoff", "timestamp": "2026-12-18T14:56:29.423765Z"}
+{"session": "shard-0/s4", "error": "gaierror(-3, 'Temporary failure in name resolution')", "event": "ws_connect_error", "timestamp": "2026-12-18T14:56:30.613098Z"}
+{"shard": "shard-0", "attempt": 3, "delay_s": 2.56, "event": "ws_backoff", "timestamp": "2026-12-18T14:56:30.613224Z"}
+{"session": "shard-0/s5", "error": "gaierror(-3, 'Temporary failure in name resolution')", "event": "ws_connect_error", "timestamp": "2026-12-18T14:56:33.178576Z"}
+{"shard": "shard-0", "attempt": 4, "delay_s": 5.71, "event": "ws_backoff", "timestamp": "2026-12-18T14:56:33.178963Z"}
+{"session": "shard-0/s6", "error": "gaierror(-3, 'Temporary failure in name resolution')", "event": "ws_connect_error", "timestamp": "2026-12-18T14:56:38.901321Z"}
+{"shard": "shard-0", "attempt": 5, "delay_s": 13.28, "event": "ws_backoff", "timestamp": "2026-12-18T14:56:38.901627Z"}
+{"session": "shard-0/s7", "event": "ws_connected", "timestamp": "2026-12-18T14:56:53.254267Z"}
+{"logger_name": "csl.producer.router", "symbol": "BTCUSDT", "first_missing": 7049562890, "last_missing": 7049571399, "missing": 8510, "event": "gap", "level": "warning", "timestamp": "2026-12-18T14:56:59.260488Z"}
+{"logger_name": "csl.producer.router", "symbol": "ETHUSDT", "first_missing": 4602144123, "last_missing": 4602148518, "missing": 4396, "event": "gap", "level": "warning", "timestamp": "2026-12-18T14:56:59.261921Z"}
+{"logger_name": "csl.producer.router", "symbol": "AVAXUSDT", "first_missing": 479352638, "last_missing": 479352829, "missing": 192, "event": "gap", "level": "warning", "timestamp": "2026-12-18T14:56:59.262099Z"}
+gap events total: 14
+
+## gap log file (volume) — last 3 lines
+{"symbol": "ATOMUSDT", "first_missing_trade_id": 265308523, "last_missing_trade_id": 265308552, "missing": 30, "detected_at_ms": 1797605813800, "producer_id": "producer-1"}
+{"symbol": "ADAUSDT", "first_missing_trade_id": 791133185, "last_missing_trade_id": 791133211, "missing": 27, "detected_at_ms": 1797605820510, "producer_id": "producer-1"}
+{"symbol": "TRXUSDT", "first_missing_trade_id": 415133399, "last_missing_trade_id": 415133444, "missing": 46, "detected_at_ms": 1797605822494, "producer_id": "producer-1"}

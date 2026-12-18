@@ -1,0 +1,11 @@
+# docker stats --no-stream — 2026-12-18T14:57:27Z, lite profile, live Binance traffic (15 symbols)
+NAME                     MEM USAGE / LIMIT   MEM %     CPU %
+csl-producer-1           50.31MiB / 256MiB   19.65%    20.27%
+csl-redpanda-1           247.6MiB / 1.5GiB   16.12%    3.15%
+csl-redpanda-console-1   28.56MiB / 256MiB   11.16%    0.00%
+
+# On-disk size per topic and records per partition (Redpanda started 14:49:41Z, measured 14:57:36Z; includes the 45 s network drill)
+md.quotes.v1 records=486639 bytes_on_disk=18875502 bytes_per_record=38.8
+md.trades.v1 records=125032 bytes_on_disk=12584046 bytes_per_record=100.6
+md.quotes.v1  p0=148884  p1=0  p2=81452  p3=210641  p4=28259  p5=29556
+md.trades.v1  p0=33361  p1=0  p2=12805  p3=71978  p4=4481  p5=5976

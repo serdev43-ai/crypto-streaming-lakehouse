@@ -12,8 +12,8 @@ A real-time market-data lakehouse: live Binance spot trades and best bid/ask quo
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Scaffolding, tooling, CI, real recorded Binance sample | done |
-| 2 | Redpanda + Schema Registry, resilient async producer | in progress: producer, schemas and tests done; compose stack not yet run |
-| 3 | Object store + Iceberg REST catalog, Spark bronze/silver | — |
+| 2 | Redpanda + Schema Registry, resilient async producer | done |
+| 3 | Object store + Iceberg REST catalog, Spark bronze/silver | next |
 | 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | — |
 | 5 | Replay, historical backfill, maintenance, DQ, scheduling | — |
 | 6 | Prometheus + Grafana dashboards, alerts | — |
@@ -64,15 +64,37 @@ make install      # uv sync + pre-commit hooks
 make lint test    # ruff, mypy, unit tests
 ```
 
-Run the producer's read path against live Binance without Docker: see [the live smoke evidence](docs/evidence/producer_live_smoke_2026-12-18.txt). The compose stack (`make up`: Redpanda, Schema Registry, Console, producer) is being brought up in Phase 2.
+Start the ingestion stack and look at the data:
+
+```bash
+make up            # Redpanda + Schema Registry + Console + producer (lite profile)
+make peek-trades   # decode the next 5 Avro trades from md.trades.v1
+curl -s localhost:8000/metrics | grep producer_messages_sent_total
+make test-int      # producer → Redpanda → consume back, schema compatibility
+make down
+```
+
+| URL | What |
+|---|---|
+| http://localhost:8090 | Redpanda Console (topics, schemas) — 8090 because 8080 is usually taken by Airflow/Spark |
+| http://localhost:8000/metrics, /healthz | producer metrics and health |
+| localhost:19092 / http://localhost:8081 | Kafka API / Schema Registry |
+
+Offline (Binance unreachable): set `PRODUCER_SOURCE=replay` in `.env` to feed the recorded capture through the same pipeline.
 
 ## RAM budget
 
 The Docker VM on the development laptop has 7.65 GiB (measured with `docker info`), less than the 10–12 GB the plan assumed, so the `lite` profile is sized for it. Real `docker stats` numbers will replace the targets as services are added.
 
-| Service | Profile | mem_limit | Measured |
+| Service | Profile | mem_limit | Measured (`make stats`, live traffic) |
 |---|---|---|---|
-| — | — | — | TODO: measure |
+| redpanda | lite | 1536 MiB | 247.6 MiB |
+| redpanda-console | lite | 256 MiB | 28.6 MiB |
+| producer | lite | 256 MiB | 50.3 MiB |
+| topics-init, schemas-init | lite (one-shot) | 128 MiB each | exit after setup |
+| **lite total so far** | | **2048 MiB** | **326.5 MiB** |
+
+Raw output: [docs/evidence/docker_stats_phase2_2026-12-18.txt](docs/evidence/docker_stats_phase2_2026-12-18.txt). Spark, the object store, the Iceberg catalog and ClickHouse are added in Phases 3–4.
 
 ## Repo map
 
