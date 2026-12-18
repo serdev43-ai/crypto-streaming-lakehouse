@@ -1,4 +1,6 @@
 default_install_hook_types: [pre-commit, commit-msg]
+# Hooks without an explicit stage run only on pre-commit (not again on commit-msg).
+default_stages: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
