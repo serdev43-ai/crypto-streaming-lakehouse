@@ -1,0 +1,8 @@
+recording wss://data-stream.binance.vision/stream?streams=btcusdt@trade/btcusdt@bookTicker/solusdt@trade/solusdt@bookTicker/atomusdt@trade/atomusdt@bookTicker for 90s (<= 83 lines per stream)
+atomusdt@bookTicker: 73
+atomusdt@trade: 14
+btcusdt@bookTicker: 83
+btcusdt@trade: 83
+solusdt@bookTicker: 83
+solusdt@trade: 83
+wrote 419 lines to tests/fixtures/ws_sample.jsonl
