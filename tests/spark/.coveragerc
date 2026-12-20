@@ -1,0 +1,8 @@
+# Coverage for `make test-spark`: the JVM-bound modules the host run omits (see pyproject).
+[run]
+branch = true
+source = csl.streaming, csl.quality
+
+[report]
+show_missing = true
+skip_covered = true

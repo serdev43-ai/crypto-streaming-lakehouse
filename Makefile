@@ -35,7 +35,13 @@ typecheck: ## mypy only
 
 .PHONY: test
 test: ## Unit tests with coverage (no Docker, no network)
-	$(UV) pytest -m "not integration and not live" --cov --cov-report=term
+	$(UV) pytest -m "not integration and not live and not spark" --cov --cov-report=term
+
+.PHONY: test-spark
+test-spark: ## Spark tests inside the Spark image (no Java needed on the host)
+	docker build -q -f compose/spark/Dockerfile --target test -t csl-spark-test:dev . >/dev/null
+	docker run --rm csl-spark-test:dev pytest -m spark -p no:cacheprovider \
+		--cov --cov-config=tests/spark/.coveragerc --cov-report=term $(ARGS)
 
 .PHONY: test-int
 test-int: ## Integration tests (needs the compose stack: make up)
@@ -57,6 +63,20 @@ schemas-check: ## Test local schemas for compatibility with the registry (exit 1
 .PHONY: peek-trades
 peek-trades: ## Print the next 5 Avro records from md.trades.v1 (N=5, TOPIC=...)
 	$(UV) python scripts/peek.py $(or $(TOPIC),md.trades.v1) -n $(or $(N),5)
+
+.PHONY: lakehouse-trim
+lakehouse-trim: ## Drop bronze/silver days older than LAKEHOUSE_RETENTION_DAYS, expire snapshots
+	$(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m -e LOG_LEVEL=INFO spark-streaming \
+		python -m csl.batch.lakehouse_trim $(ARGS)
+
+.PHONY: iceberg-init
+iceberg-init: ## Create Iceberg namespaces and tables (idempotent; the streaming app also runs it)
+	$(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m spark-streaming python -m csl.streaming.ddl
+
+.PHONY: sql
+sql: ## Run Spark SQL on the lakehouse: make sql q="SELECT count(*) FROM silver.trades"
+	@$(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m -e LOG_LEVEL=WARN spark-streaming \
+		python -m csl.streaming.sql "$(q)" 2>&1 | grep -v -E '(^| )(WARN|WARNING:?) |^(Setting default log level|To adjust logging|Using Spark)'
 
 .PHONY: producer-local
 producer-local: ## Run the producer on the host against the compose broker

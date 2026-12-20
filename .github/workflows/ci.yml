@@ -47,3 +47,14 @@ jobs:
           cache-dependency-glob: uv.lock
       - run: uv sync --locked
       - run: uv run pre-commit run --all-files --show-diff-on-failure
+
+  spark:
+    name: spark tests (in the Spark image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      # Builds compose/spark/Dockerfile (target `test`): JRE 21, PySpark from uv.lock and the
+      # sha256-pinned connector jars, so CI and the laptop run the same Spark.
+      - name: Spark tests
+        run: make test-spark
