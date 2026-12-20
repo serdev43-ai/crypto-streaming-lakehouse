@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from pyspark.sql import DataFrame, SparkSession
 
+from csl.batch.reaggregate_late import reaggregate
 from csl.common.config import Settings
 from csl.streaming.gold import GoldTables, process_quotes, process_trades
 
@@ -214,3 +215,30 @@ def test_price_and_volume_spike_is_flagged_and_sent_to_the_sink(
     assert tables.table(TABLES.anomalies_1m).count() == 42
     assert len(sent["ohlcv_1m"]) == 43 and len(sent["anomalies_1m"]) == 42
     assert {"symbol", "window_start", "close", "is_final", "updated_at"} <= set(sent["ohlcv_1m"][0])
+
+
+def test_reaggregate_rebuilds_the_same_gold_as_the_stream(
+    tables: SparkSession, settings: Settings
+) -> None:
+    batch = write_trades(tables, MINUTE)
+    process_trades(batch, 0, settings, TABLES, now=NOW)
+    process_quotes(
+        write_quotes(tables, [("BTCUSDT", 1, "100", "0.02", "2.000000", at(10))]),
+        0,
+        settings,
+        TABLES,
+        now=NOW,
+    )
+    cols = ["symbol", "window_start", "open", "high", "low", "close", "volume", "trade_count"]
+    streamed = sorted(tables.table(TABLES.ohlcv_1m).select(*cols).collect())
+    for t in (TABLES.ohlcv_1m, TABLES.ohlcv_5m, TABLES.spread_1m):
+        tables.sql(f"DELETE FROM {t} WHERE true")
+
+    totals = reaggregate(tables, settings, T0.replace(tzinfo=UTC), at(120).replace(tzinfo=UTC))
+    again = reaggregate(tables, settings, T0.replace(tzinfo=UTC), at(120).replace(tzinfo=UTC))
+
+    assert totals == {"windows_1m": 2, "windows_5m": 1, "spread_1m": 1, "revisions": 0}
+    assert again == totals  # idempotent: same windows, no value changes
+    assert sorted(tables.table(TABLES.ohlcv_1m).select(*cols).collect()) == streamed
+    assert tables.table(TABLES.ohlcv_5m).count() == 1
+    assert candle(tables, TABLES.ohlcv_1m, "BTCUSDT", T0).is_final

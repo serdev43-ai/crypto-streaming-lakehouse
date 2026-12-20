@@ -69,6 +69,11 @@ lakehouse-trim: ## Drop bronze/silver days older than LAKEHOUSE_RETENTION_DAYS, 
 	$(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m -e LOG_LEVEL=INFO spark-streaming \
 		python -m csl.batch.lakehouse_trim $(ARGS)
 
+.PHONY: reaggregate
+reaggregate: ## Recompute gold windows from silver: make reaggregate FROM=2026-12-19T10:00 TO=2026-12-19T12:00
+	$(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m -e LOG_LEVEL=INFO spark-streaming \
+		python -m csl.batch.reaggregate_late $(if $(FROM),--from $(FROM)) $(if $(TO),--to $(TO)) $(ARGS)
+
 .PHONY: iceberg-init
 iceberg-init: ## Create Iceberg namespaces and tables (idempotent; the streaming app also runs it)
 	$(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m spark-streaming python -m csl.streaming.ddl

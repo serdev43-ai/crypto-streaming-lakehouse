@@ -53,7 +53,7 @@ def spark(settings: Settings, tmp_path_factory: pytest.TempPathFactory) -> Itera
 @pytest.fixture
 def tables(spark: SparkSession) -> SparkSession:
     """Fresh, empty tables for each test."""
-    for ns in ("bronze", "silver"):
+    for ns in ("bronze", "silver", "gold"):
         if spark.sql(f"SHOW NAMESPACES LIKE '{ns}'").count():
             for row in spark.sql(f"SHOW TABLES IN {ns}").collect():
                 spark.sql(f"DROP TABLE {ns}.{row.tableName} PURGE")

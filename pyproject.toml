@@ -84,6 +84,7 @@ omit = [
   "src/csl/streaming/avro.py",
   "src/csl/streaming/bronze.py",
   "src/csl/streaming/gold.py",
+  "src/csl/batch/reaggregate_late.py",
   "src/csl/streaming/silver.py",
   "src/csl/streaming/sql.py",
   "src/csl/quality/rules.py",
