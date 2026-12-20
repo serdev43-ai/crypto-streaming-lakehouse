@@ -4,7 +4,12 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from csl.batch.lakehouse_trim import PARTITION_COLUMNS, cutoff_day, trim_statements
+from csl.batch.lakehouse_trim import (
+    PARTITION_COLUMNS,
+    SNAPSHOT_ONLY,
+    cutoff_day,
+    trim_statements,
+)
 from csl.streaming import ddl
 
 
@@ -19,7 +24,8 @@ def test_statements_are_partition_aligned_and_keep_the_last_hour_of_snapshots() 
     now = datetime(2026, 12, 19, 14, 30, tzinfo=UTC)
     stmts = trim_statements("lake", 3, now)
 
-    assert len(stmts) == 2 * len(PARTITION_COLUMNS)
+    assert len(stmts) == 2 * len(PARTITION_COLUMNS) + len(SNAPSHOT_ONLY)
+    assert not any(s.startswith("DELETE FROM lake.gold") for s in stmts)
     assert stmts[0] == (
         "DELETE FROM lake.bronze.trades_raw WHERE trade_time < TIMESTAMP '2026-12-17 00:00:00'"
     )
@@ -29,13 +35,13 @@ def test_statements_are_partition_aligned_and_keep_the_last_hour_of_snapshots() 
     )
 
 
-def test_every_bronze_and_silver_table_in_the_ddl_is_trimmed_by_its_partition_column() -> None:
+def test_every_table_in_the_ddl_is_trimmed() -> None:
     created = {
         s.split("IF NOT EXISTS")[1].split("(")[0].strip()
         for s in ddl.statements()
         if s.startswith("CREATE TABLE")
     }
-    assert set(PARTITION_COLUMNS) == created
+    assert set(PARTITION_COLUMNS) | set(SNAPSHOT_ONLY) == created
     text = "\n".join(ddl.statements())
     for table, column in PARTITION_COLUMNS.items():
         block = text.split(f"CREATE TABLE IF NOT EXISTS {table} (")[1].split("TBLPROPERTIES")[0]

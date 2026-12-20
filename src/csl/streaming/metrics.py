@@ -47,6 +47,15 @@ TERMINATED = Counter("spark_query_terminated_total", "Query terminations", ["que
 SILVER_ROWS = Counter(
     "silver_rows_total", "Silver outcome per bronze row: valid|rejected|dlq", ["table", "outcome"]
 )
+GOLD_WINDOWS = Counter(
+    "gold_windows_written_total", "Gold windows upserted (recomputed) per batch", ["query", "kind"]
+)
+GOLD_REVISIONS = Counter(
+    "gold_final_window_revisions_total",
+    "Final gold windows whose values changed later (late data, replays with new rows)",
+    ["query"],
+)
+GOLD_ANOMALIES = Counter("gold_anomalies_total", "1m candles flagged as anomalous", ["query"])
 
 
 def _ts(value: str | None) -> float | None:
@@ -86,6 +95,15 @@ def record_progress(progress: dict[str, Any]) -> None:
 def record_silver(table: str, counts: dict[str, int]) -> None:
     for outcome, n in counts.items():
         SILVER_ROWS.labels(table, outcome).inc(n)
+
+
+def record_gold(query: str, counts: dict[str, int]) -> None:
+    for key, n in counts.items():
+        if key.startswith("windows_"):
+            GOLD_WINDOWS.labels(query, key.removeprefix("windows_")).inc(n)
+    GOLD_REVISIONS.labels(query).inc(counts.get("revisions", 0))
+    if "anomalies" in counts:
+        GOLD_ANOMALIES.labels(query).inc(counts["anomalies"])
 
 
 def make_listener() -> Any:

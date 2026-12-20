@@ -26,6 +26,7 @@ dev = [
 ]
 # Spark jobs only. Must equal the Spark version of the jars in compose/spark/Dockerfile.
 spark = [
+  "clickhouse-connect>=1.14.0",
   "pyspark==4.1.4",
 ]
 
@@ -82,6 +83,7 @@ omit = [
   "src/csl/streaming/app.py",
   "src/csl/streaming/avro.py",
   "src/csl/streaming/bronze.py",
+  "src/csl/streaming/gold.py",
   "src/csl/streaming/silver.py",
   "src/csl/streaming/sql.py",
   "src/csl/quality/rules.py",

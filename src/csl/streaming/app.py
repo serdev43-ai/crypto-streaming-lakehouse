@@ -1,6 +1,7 @@
-"""Streaming driver: bronze (Kafka → Iceberg) and silver (bronze → Iceberg) in one JVM.
+"""Streaming driver: bronze (Kafka → Iceberg), silver (bronze → Iceberg) and gold (silver →
+Iceberg + ClickHouse) in one JVM.
 
-Four queries share one local-mode driver to stay inside the laptop RAM budget. Any query
+Six queries share one local-mode driver to stay inside the laptop RAM budget. Any query
 failing stops the process (non-zero exit) and compose restarts it; checkpoints make the
 restart resume exactly where the last committed batch ended.
 """
@@ -17,7 +18,7 @@ from prometheus_client import start_http_server
 
 from csl.common.config import Settings, get_settings
 from csl.common.logging import configure_logging, get_logger
-from csl.streaming import bronze, ddl, metrics, silver
+from csl.streaming import bronze, ddl, gold, metrics, silver
 from csl.streaming.avro import registered_schemas
 from csl.streaming.session import build_session
 
@@ -37,6 +38,15 @@ def make_dlq_sender(settings: Settings) -> silver.DlqSender:
         return len(rows)
 
     return send
+
+
+def make_serving_sink(settings: Settings) -> gold.Sink | None:
+    """ClickHouse writer for gold rows; None (Iceberg only) when no ClickHouse host is set."""
+    if not settings.clickhouse_host:
+        return None
+    from csl.serving.clickhouse import ClickHouseSink  # noqa: PLC0415
+
+    return ClickHouseSink(settings).insert_rows
 
 
 def run(settings: Settings) -> int:
@@ -89,6 +99,10 @@ def run(settings: Settings) -> int:
     dlq = make_dlq_sender(settings)
     queries = [bronze.start(spark, settings, s) for s in bronze_specs]
     queries += [silver.start(spark, settings, s, dlq, metrics.record_silver) for s in silver_specs]
+    sink = make_serving_sink(settings)
+    queries += [
+        gold.start(spark, settings, k, sink, metrics.record_gold) for k in ("trades", "quotes")
+    ]
     log.info("queries_started", queries=[q.name for q in queries])
 
     exit_code = 0

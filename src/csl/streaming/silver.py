@@ -223,15 +223,22 @@ def process_batch(
     return counts
 
 
-def bronze_stream(spark: SparkSession, table: str) -> DataFrame:
-    """Incremental read of an append-only bronze table. Maintenance snapshots (compaction,
-    expiry, trimming old partitions) add no new rows and are skipped, not treated as errors."""
-    return (
+def incremental_stream(
+    spark: SparkSession, table: str, max_rows_per_batch: int | None = None
+) -> DataFrame:
+    """Incremental read of an append-only table (bronze for silver, silver for gold).
+
+    Maintenance snapshots (compaction, expiry, trimming old partitions) add no new rows and
+    are skipped, not treated as errors. `max_rows_per_batch` caps a micro-batch, which matters
+    when a query starts on a table that already holds millions of rows."""
+    reader = (
         spark.readStream.format("iceberg")
         .option("streaming-skip-delete-snapshots", "true")
         .option("streaming-skip-overwrite-snapshots", "true")
-        .load(table)
     )
+    if max_rows_per_batch is not None:
+        reader = reader.option("streaming-max-rows-per-micro-batch", str(max_rows_per_batch))
+    return reader.load(table)
 
 
 def start(
@@ -247,7 +254,7 @@ def start(
             on_batch(spec.target, counts)
 
     return (
-        bronze_stream(spark, spec.source)
+        incremental_stream(spark, spec.source)
         .writeStream.queryName(spec.name)
         .trigger(processingTime=f"{settings.spark_trigger_seconds} seconds")
         .option("checkpointLocation", f"{settings.spark_checkpoint_dir}/{spec.name}")

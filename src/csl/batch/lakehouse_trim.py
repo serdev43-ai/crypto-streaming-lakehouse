@@ -40,6 +40,9 @@ PARTITION_COLUMNS: dict[str, str] = {
     "silver.quotes": "ingest_ts",
     "silver.quotes_rejected": "rejected_at",
 }
+# Gold is small (~22 k candle rows a day) and is what dashboards read: its partitions are kept,
+# only its old snapshots are expired (each 30 s MERGE adds one).
+SNAPSHOT_ONLY = ("gold.ohlcv_1m", "gold.ohlcv_5m", "gold.spread_1m", "gold.anomalies_1m")
 SNAPSHOT_GRACE = timedelta(hours=1)
 RETAIN_LAST_SNAPSHOTS = 5
 
@@ -54,15 +57,20 @@ def cutoff_day(today: date, days: int) -> date:
 def trim_statements(catalog: str, days: int, now: datetime) -> list[str]:
     keep_from = cutoff_day(now.astimezone(UTC).date(), days)
     expire_before = (now - SNAPSHOT_GRACE).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+    def expire(table: str) -> str:
+        return (
+            f"CALL {catalog}.system.expire_snapshots(table => '{table}', "
+            f"older_than => TIMESTAMP '{expire_before}', retain_last => {RETAIN_LAST_SNAPSHOTS})"
+        )
+
     out: list[str] = []
     for table, column in PARTITION_COLUMNS.items():
         out.append(
             f"DELETE FROM {catalog}.{table} WHERE {column} < TIMESTAMP '{keep_from} 00:00:00'"
         )
-        out.append(
-            f"CALL {catalog}.system.expire_snapshots(table => '{table}', "
-            f"older_than => TIMESTAMP '{expire_before}', retain_last => {RETAIN_LAST_SNAPSHOTS})"
-        )
+        out.append(expire(table))
+    out.extend(expire(table) for table in SNAPSHOT_ONLY)
     return out
 
 

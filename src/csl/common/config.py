@@ -81,7 +81,8 @@ class Settings(BaseSettings):
     spark_driver_memory: str = "1600m"
     spark_extra_jars: str = "/opt/spark-jars"  # connector jars baked into the Spark image
     spark_trigger_seconds: int = Field(default=10, ge=1)
-    spark_max_offsets_per_trigger: int = Field(default=200_000, ge=1)
+    # 100k (not 200k) keeps the catch-up peak below the 2.5 GiB container limit with six queries.
+    spark_max_offsets_per_trigger: int = Field(default=100_000, ge=1)
     spark_fail_on_data_loss: bool = False
     spark_checkpoint_dir: str = "data/checkpoints"
     spark_metrics_port: int = 8001
@@ -93,6 +94,12 @@ class Settings(BaseSettings):
     dq_max_trade_age_s: int = Field(default=7 * 24 * 3600, ge=0)
     # `make lakehouse-trim` keeps this many whole UTC days (today included) in bronze/silver.
     lakehouse_retention_days: int = Field(default=3, ge=1)
+    # Gold (ADR 0008): fewer, larger MERGEs than silver; a gold row changes at most every 30 s.
+    gold_trigger_seconds: int = Field(default=30, ge=1)
+    # Caps a gold micro-batch when it starts on a large silver table (first run, catch-up).
+    gold_max_rows_per_batch: int = Field(default=500_000, ge=1)
+    anomaly_z: float = Field(default=3.0, gt=0)
+    anomaly_volume_x: float = Field(default=5.0, gt=1)
 
     # --- ClickHouse ---
     clickhouse_host: str = "localhost"
