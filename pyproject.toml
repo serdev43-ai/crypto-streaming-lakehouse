@@ -24,6 +24,10 @@ dev = [
   "pytest-cov==7.1.0",
   "pre-commit==4.7.0",
 ]
+# Spark jobs only. Must equal the Spark version of the jars in compose/spark/Dockerfile.
+spark = [
+  "pyspark==4.1.4",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -33,7 +37,8 @@ build-backend = "hatchling.build"
 packages = ["src/csl"]
 
 [tool.uv]
-default-groups = ["dev"]
+# Images install only what they need (--no-default-groups / --group spark).
+default-groups = ["dev", "spark"]
 # Dev runs on macOS (arm64), CI and containers on Linux; skipping Windows keeps the lock smaller.
 environments = ["sys_platform == 'darwin'", "sys_platform == 'linux'"]
 
@@ -66,11 +71,21 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
   "integration: needs Docker services (run with make test-int)",
   "live: hits real Binance endpoints; skipped unless RUN_LIVE=1",
+  "spark: needs a JVM and the connector jars; run in the Spark image with make test-spark",
 ]
 
 [tool.coverage.run]
 source = ["src/csl"]
 branch = true
+# Code that needs a JVM is covered by `make test-spark` inside the Spark image, not here.
+omit = [
+  "src/csl/streaming/app.py",
+  "src/csl/streaming/avro.py",
+  "src/csl/streaming/bronze.py",
+  "src/csl/streaming/silver.py",
+  "src/csl/streaming/sql.py",
+  "src/csl/quality/rules.py",
+]
 
 [tool.coverage.report]
 show_missing = true

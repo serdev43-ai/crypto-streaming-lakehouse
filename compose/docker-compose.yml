@@ -65,10 +65,10 @@ services:
       redpanda: {condition: service_healthy}
 
   schemas-init:
+    # Same image as `producer`, which builds it; a second `build:` here makes compose build
+    # the tag twice in parallel and fail with "image already exists".
     image: csl-producer:dev
-    build:
-      context: .
-      dockerfile: compose/producer/Dockerfile
+    pull_policy: never
     profiles: [lite, full]
     # Ops step, separate from the producer: registers every schema and sets BACKWARD.
     command: ["python", "-m", "csl.common.schemas", "register"]
@@ -122,6 +122,149 @@ services:
       topics-init: {condition: service_completed_successfully}
       schemas-init: {condition: service_completed_successfully}
 
+  # --- Lakehouse storage: Garage (S3 API) + Lakekeeper (Iceberg REST catalog on Postgres) ---
+  garage:
+    <<: *defaults
+    image: dxflrs/garage:v2.6.0
+    profiles: [lite, full]
+    # --single-node lays out a one-node cluster; --default-bucket creates the access key and
+    # bucket named by GARAGE_DEFAULT_* on first start (idempotent on restart).
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN}
+      GARAGE_METRICS_TOKEN: ${GARAGE_METRICS_TOKEN}
+      GARAGE_DEFAULT_ACCESS_KEY: ${S3_ACCESS_KEY}
+      GARAGE_DEFAULT_SECRET_KEY: ${S3_SECRET_KEY}
+      GARAGE_DEFAULT_BUCKET: ${S3_BUCKET:-warehouse}
+      RUST_LOG: garage=warn
+    ports:
+      - "3900:3900"   # S3 API
+    volumes:
+      - ./compose/garage/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    mem_limit: 128m
+    healthcheck:
+      # The image has no shell; the garage CLI itself checks the node and the bucket.
+      test: ["CMD", "/garage", "bucket", "info", "${S3_BUCKET:-warehouse}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+  catalog-db:
+    <<: *defaults
+    image: postgres:17.7-alpine
+    profiles: [lite, full]
+    environment:
+      POSTGRES_USER: lakekeeper
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD}
+      POSTGRES_DB: lakekeeper
+    # No host port: 5432 is often taken on dev laptops and only Lakekeeper needs the database.
+    volumes:
+      - catalog-db:/var/lib/postgresql/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lakekeeper -d lakekeeper"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  lakekeeper-migrate:
+    image: quay.io/lakekeeper/catalog:v0.15.3
+    profiles: [lite, full]
+    command: ["migrate"]
+    environment: &lakekeeper-env
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${CATALOG_DB_PASSWORD}@catalog-db:5432/lakekeeper
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_PG_ENCRYPTION_KEY}
+      LAKEKEEPER__AUTHZ_BACKEND: allowall
+      RUST_LOG: info
+    mem_limit: 128m
+    restart: "no"
+    depends_on:
+      catalog-db: {condition: service_healthy}
+
+  lakekeeper:
+    <<: *defaults
+    image: quay.io/lakekeeper/catalog:v0.15.3
+    profiles: [lite, full]
+    command: ["serve"]
+    environment:
+      <<: *lakekeeper-env
+      RUST_LOG: warn
+    ports:
+      - "8181:8181"   # /catalog (Iceberg REST) and /management
+    # 256m was OOM-killed on 2026-12-20 while serving tables with ~2 800 snapshots each
+    # (table metadata JSON is parsed whole per request); `make lakehouse-trim` keeps that low.
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    depends_on:
+      lakekeeper-migrate: {condition: service_completed_successfully}
+
+  catalog-init:
+    # Same image as `producer`, which builds it; a second `build:` here makes compose build
+    # the tag twice in parallel and fail with "image already exists".
+    image: csl-producer:dev
+    pull_policy: never
+    profiles: [lite, full]
+    # Bootstraps Lakekeeper and creates the warehouse on the Garage bucket (idempotent).
+    command: ["python", "-m", "csl.common.catalog", "init"]
+    env_file: [.env]
+    environment:
+      ICEBERG_MANAGEMENT_URI: http://lakekeeper:8181/management
+      CATALOG_S3_ENDPOINT: http://garage:3900
+    mem_limit: 128m
+    restart: "no"
+    healthcheck: {disable: true}
+    depends_on:
+      garage: {condition: service_healthy}
+      lakekeeper: {condition: service_healthy}
+
+  # --- Spark Structured Streaming: Kafka → bronze → silver (one driver, four queries) ---
+  spark-streaming:
+    <<: *defaults
+    image: csl-spark:dev
+    build:
+      context: .
+      dockerfile: compose/spark/Dockerfile
+      target: runtime
+    profiles: [lite, full]
+    env_file: [.env]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      SCHEMA_REGISTRY_URL: http://redpanda:8081
+      ICEBERG_REST_URI: http://lakekeeper:8181/catalog
+      SPARK_CHECKPOINT_DIR: /data/checkpoints
+    ports:
+      - "4040:4040"   # Spark UI
+      - "8001:8001"   # Prometheus metrics
+    volumes:
+      # Checkpoints on a local volume, not S3: atomic renames, no extra Hadoop S3 jars (ADR 0007).
+      - spark-checkpoints:/data/checkpoints
+    # JVM heap (SPARK_DRIVER_MEMORY) + off-heap + Python driver must fit here.
+    mem_limit: 2560m
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/metrics', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    depends_on:
+      topics-init: {condition: service_completed_successfully}
+      schemas-init: {condition: service_completed_successfully}
+      catalog-init: {condition: service_completed_successfully}
+
 volumes:
   redpanda-data:
   producer-gaps:
+  garage-meta:
+  garage-data:
+  catalog-db:
+  spark-checkpoints:

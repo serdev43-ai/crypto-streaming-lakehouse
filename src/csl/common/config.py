@@ -2,7 +2,7 @@
 
 Every service reads the same `Settings` class so that a variable has one name, one default and
 one validation rule everywhere. Defaults point at the local compose stack; nothing here is a
-secret except the dev-only S3 credentials, which are documented as such in `.env.example`.
+secret; the dev-only S3 credentials come from `.env` (see `.env.example`).
 """
 
 from __future__ import annotations
@@ -62,13 +62,37 @@ class Settings(BaseSettings):
     kafka_linger_ms: int = Field(default=20, ge=0)
     kafka_compression: str = "zstd"
 
-    # --- Object storage + Iceberg catalog ---
-    s3_endpoint: str = "http://localhost:9000"
-    s3_access_key: str = "minioadmin"
-    s3_secret_key: str = "minioadmin"
-    s3_region: str = "us-east-1"
-    iceberg_rest_uri: str = "http://localhost:8181"
-    iceberg_warehouse: str = "s3://warehouse/"
+    # --- Object storage (Garage) + Iceberg REST catalog (Lakekeeper) ---
+    s3_endpoint: str = "http://localhost:3900"
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_region: str = "garage"
+    s3_bucket: str = "warehouse"
+    # S3 endpoint written into the warehouse's storage profile: the address the catalog and
+    # Spark (inside the compose network) use. Empty = same as s3_endpoint.
+    catalog_s3_endpoint: str = ""
+    iceberg_rest_uri: str = "http://localhost:8181/catalog"
+    iceberg_management_uri: str = "http://localhost:8181/management"
+    iceberg_warehouse: str = "lakehouse"  # Lakekeeper warehouse *name*, not a path
+    iceberg_catalog: str = "lake"  # Spark catalog name: tables are lake.bronze.trades_raw etc.
+
+    # --- Spark Structured Streaming ---
+    spark_master: str = "local[4]"
+    spark_driver_memory: str = "1600m"
+    spark_extra_jars: str = "/opt/spark-jars"  # connector jars baked into the Spark image
+    spark_trigger_seconds: int = Field(default=10, ge=1)
+    spark_max_offsets_per_trigger: int = Field(default=200_000, ge=1)
+    spark_fail_on_data_loss: bool = False
+    spark_checkpoint_dir: str = "data/checkpoints"
+    spark_metrics_port: int = 8001
+    late_threshold_s: int = Field(default=30, ge=0)
+    # Quotes have no exchange timestamp, so silver can only look back this far for a quote
+    # with the same (symbol, update_id) when deduplicating (ADR 0007).
+    quote_dedup_window_s: int = Field(default=300, ge=0)
+    # Silver rejects trades older than this (stale replays); backfill jobs raise it.
+    dq_max_trade_age_s: int = Field(default=7 * 24 * 3600, ge=0)
+    # `make lakehouse-trim` keeps this many whole UTC days (today included) in bronze/silver.
+    lakehouse_retention_days: int = Field(default=3, ge=1)
 
     # --- ClickHouse ---
     clickhouse_host: str = "localhost"

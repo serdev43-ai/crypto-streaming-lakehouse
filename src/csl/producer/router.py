@@ -77,7 +77,13 @@ def quote_record(event: BookTicker, ingest_ms: int, producer_id: str) -> dict[st
 
 
 def dlq_record(
-    raw: str | bytes, error_type: str, message: str, stream: str | None, ts_ms: int
+    raw: str | bytes,
+    error_type: str,
+    message: str,
+    stream: str | None,
+    ts_ms: int,
+    *,
+    stage: str = "producer",
 ) -> dict[str, Any]:
     if isinstance(raw, bytes):
         try:
@@ -90,7 +96,7 @@ def dlq_record(
         "raw_payload": payload,
         "error_type": error_type,
         "error_message": message[:MAX_ERROR_LEN],
-        "stage": "producer",
+        "stage": stage,
         "stream": stream,
         "ts": ts_ms,
     }

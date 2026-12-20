@@ -1,0 +1,25 @@
+# Single-node Garage for local dev. Secrets (rpc_secret, admin/metrics tokens) come from the
+# GARAGE_* environment variables set in compose, so this file holds no credentials.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+# sqlite metadata: one file, no extra tuning; LMDB's memory-mapped default is overkill here.
+db_engine = "sqlite"
+# Durability over write speed (Spark writes a few MB per batch). With the defaults (false) sqlite
+# runs with PRAGMA synchronous = OFF; a disk-full crash of the Docker VM on 2026-12-19 left the
+# metadata DB "malformed" and blocks missing. ADR 0006, docs/evidence/incident_disk_full_*.txt.
+metadata_fsync = true
+data_fsync = true
+# Two rolling copies of the metadata DB to restore from if it is corrupted anyway.
+metadata_auto_snapshot_interval = "6h"
+replication_factor = 1
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+# Clients must sign requests for this region (S3_REGION in .env).
+s3_region = "garage"
+api_bind_addr = "[::]:3900"
+root_domain = ".s3.garage.localhost"
+
+[admin]
+api_bind_addr = "[::]:3903"
