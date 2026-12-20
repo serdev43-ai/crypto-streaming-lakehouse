@@ -1,0 +1,120 @@
+"""Streaming driver: bronze (Kafka → Iceberg) and silver (bronze → Iceberg) in one JVM.
+
+Four queries share one local-mode driver to stay inside the laptop RAM budget. Any query
+failing stops the process (non-zero exit) and compose restarts it; checkpoints make the
+restart resume exactly where the last committed batch ended.
+"""
+
+from __future__ import annotations
+
+import signal
+import sys
+import threading
+from types import FrameType
+
+from confluent_kafka.schema_registry import SchemaRegistryClient
+from prometheus_client import start_http_server
+
+from csl.common.config import Settings, get_settings
+from csl.common.logging import configure_logging, get_logger
+from csl.streaming import bronze, ddl, metrics, silver
+from csl.streaming.avro import registered_schemas
+from csl.streaming.session import build_session
+
+log = get_logger(__name__)
+
+
+def make_dlq_sender(settings: Settings) -> silver.DlqSender:
+    """Reuse the producer's Avro Kafka sink: same envelope schema, same serializer rules."""
+    from csl.producer.kafka_sink import KafkaSink  # noqa: PLC0415
+
+    sink = KafkaSink(settings, {settings.topic_dlq: "dlq_envelope"}, client_id="spark-silver")
+
+    def send(rows: list[dict[str, object]]) -> int:
+        for row in rows:
+            sink.send(settings.topic_dlq, None, dict(row))
+        sink.flush(30)
+        return len(rows)
+
+    return send
+
+
+def run(settings: Settings) -> int:
+    stop = threading.Event()
+
+    def on_signal(signum: int, _frame: FrameType | None) -> None:
+        log.info("shutdown_requested", signal=signum)
+        stop.set()
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+
+    start_http_server(settings.spark_metrics_port)
+    spark = build_session(settings, "csl-streaming")
+    spark.streams.addListener(metrics.make_listener())
+    ddl.apply(spark)
+
+    registry = SchemaRegistryClient({"url": settings.schema_registry_url})
+    cat = settings.iceberg_catalog
+    bronze_specs = [
+        bronze.BronzeSpec(
+            "bronze_trades",
+            settings.topic_trades,
+            f"{cat}.bronze.trades_raw",
+            registered_schemas(registry, f"{settings.topic_trades}-value"),
+        ),
+        bronze.BronzeSpec(
+            "bronze_quotes",
+            settings.topic_quotes,
+            f"{cat}.bronze.quotes_raw",
+            registered_schemas(registry, f"{settings.topic_quotes}-value"),
+        ),
+    ]
+    silver_specs = [
+        silver.SilverSpec(
+            "trades",
+            "silver_trades",
+            f"{cat}.bronze.trades_raw",
+            f"{cat}.silver.trades",
+            f"{cat}.silver.trades_rejected",
+        ),
+        silver.SilverSpec(
+            "quotes",
+            "silver_quotes",
+            f"{cat}.bronze.quotes_raw",
+            f"{cat}.silver.quotes",
+            f"{cat}.silver.quotes_rejected",
+        ),
+    ]
+    dlq = make_dlq_sender(settings)
+    queries = [bronze.start(spark, settings, s) for s in bronze_specs]
+    queries += [silver.start(spark, settings, s, dlq, metrics.record_silver) for s in silver_specs]
+    log.info("queries_started", queries=[q.name for q in queries])
+
+    exit_code = 0
+    try:
+        while not stop.wait(2):
+            failed = [q for q in queries if not q.isActive]
+            if failed:
+                for q in failed:
+                    log.error("query_failed", query=q.name, error=str(q.exception()))
+                exit_code = 1
+                break
+    finally:
+        for q in queries:
+            if q.isActive:
+                q.stop()  # waits for the running batch; the next start resumes after it
+            metrics.ACTIVE.labels(q.name).set(0)
+        spark.stop()
+        log.info("stopped", exit_code=exit_code)
+    return exit_code
+
+
+def main() -> int:
+    settings = get_settings()
+    configure_logging(settings.log_level, json=settings.log_json)
+    return run(settings)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
