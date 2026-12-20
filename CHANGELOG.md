@@ -4,6 +4,21 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Phase 3 — lakehouse bronze/silver (2026-12-19)
+- Garage v2.6.0 (S3) and Lakekeeper v0.15.3 on Postgres (Iceberg REST catalog, remote signing). `catalog-init` creates the warehouse idempotently. MinIO's Docker Hub repo is gone, so Garage is used instead (ADR 0006).
+- Spark image: Python 3.12 + JRE 21 + PySpark 4.1.4 from `uv.lock` and seven sha256-pinned connector jars (Iceberg 1.12.0). The official Spark image ships Python 3.10 (ADR 0002).
+- Iceberg DDL for `bronze`, `silver` and `gold` namespaces; `make iceberg-init`, `make sql`.
+- Streaming: Kafka → bronze decodes Confluent-framed Avro in Spark and keeps undecodable records with their raw bytes. Bronze → silver applies DQ rules, sends rejects to `*_rejected` and undecodable rows to the DLQ, and dedups with an insert-only MERGE that has a time bound (ADR 0007).
+- Prometheus exporter for streaming queries (`StreamingQueryListener`) on :8001.
+- Spark tests in the Spark image (`make test-spark`, CI job `spark`): decode, corrupt frames, MERGE idempotency, enrichment, DQ, DLQ, quotes.
+- Fixed while testing: jars were unreadable for the non-root user (`ADD` writes 0600). `from_avro` PERMISSIVE returns an all-NULL struct, not NULL, for a corrupt body. Decimal division lost the scale of `spread_bps`.
+- Live run: 2.2 M trades and 3.6 M quotes backlog caught up, 0 duplicates in silver, one row per Kafka offset in bronze (`docs/evidence/spark_live_2026-12-19.txt`).
+- `make lakehouse-trim`: drops day partitions older than `LAKEHOUSE_RETENTION_DAYS` and expires snapshots older than 1 h. Measured growth before it: about 1.9 GB/day and 170 k objects/day on quiet weekend traffic, mostly commit metadata. One run took the bucket from 1.4 GB / 58.7 k objects to 0.84 GB / 42.1 k.
+- Incident: the host disk filled up, the Docker VM lost writes, Garage's sqlite metadata and the last Spark checkpoint entry were corrupted. Recovery was a rebuild from Kafka. Garage now runs with `metadata_fsync` / `data_fsync` (`docs/evidence/incident_disk_full_2026-12-19.txt`).
+- Lakekeeper memory limit 256 → 512 MiB after an OOM kill on tables with ~2 800 snapshots. `schemas-init` and `catalog-init` no longer build the producer image a second time, which failed with "image already exists".
+- Measured RAM: the stack uses ≈ 2.5 GiB (Spark 2.0 GiB) against 5.4 GiB of limits.
+- Spark test image 3.24 → 2.01 GB: no recursive `chown` of the venv (it copied the whole venv into a new layer).
+
 ### Phase 2 — ingestion (2026-12-18)
 - Avro schemas `TradeV1`, `QuoteV1`, `DlqEnvelopeV1` (decimal(28,8) prices) and `make schemas-register` / `schemas-check` (BACKWARD, TopicNameStrategy).
 - Async producer: combined-stream sessions with read timeout, full-jitter backoff, make-before-break rotation (24 h limit and `serverShutdown` notice), trade-id dedup and gap detection with a JSONL gap log, DLQ, idempotent Avro Kafka sink keyed by symbol, `/metrics` + `/healthz`, replay mode.

@@ -63,7 +63,31 @@ The brief assumed 10–12 GB for Docker. With 7.65 GiB the `lite` profile target
 | python | 3.12.16-slim-trixie | yes (multi-arch) | Docker Hub, 2026-12-18 | producer runtime base |
 | ghcr.io/astral-sh/uv | 0.14.0 | yes (pulled linux/arm64) | PyPI latest uv, 2026-12-18 | dependency install in the producer build stage |
 
-Object store, Iceberg catalog, Spark, ClickHouse, Grafana and Prometheus follow in Phases 3–6.
+| dxflrs/garage | v2.6.0 | yes (multi-arch) | Docker Hub, 2026-12-18 | S3-compatible object store (ADR 0006) |
+| quay.io/lakekeeper/catalog | v0.15.3 | yes (multi-arch) | quay.io, 2026-12-18 | Iceberg REST catalog (ADR 0006) |
+| postgres | 17.7-alpine | yes (multi-arch) | Docker Hub, 2026-12-18 | Lakekeeper state |
+
+## Spark ↔ Iceberg matrix (Phase 3)
+
+| Item | Version | Why this one |
+|---|---|---|
+| Apache Spark (PySpark from PyPI) | 4.1.4, Scala 2.13 | newest Spark line Iceberg 1.12.0 ships a runtime for (runtimes exist for 4.0 and 4.1 only, not 4.2/4.3) |
+| Apache Iceberg | 1.12.0 | latest release; `iceberg-spark-runtime-4.1_2.13` + `iceberg-aws-bundle` |
+| Java | OpenJDK 21.0.13 (Debian trixie `openjdk-21-jre-headless`) | supported by Spark 4.1; packaged in the same base image as the producer |
+| Python in the Spark image | 3.12.16 | same as the package; see finding below |
+| spark-sql-kafka-0-10 / token-provider | 4.1.4 | must equal the Spark version |
+| kafka-clients / commons-pool2 | 3.9.1 / 2.12.1 | the versions spark-sql-kafka 4.1.4 declares in its POM |
+| spark-avro | 4.1.4 | `from_avro` for the Confluent-framed values |
+| py4j | 0.10.9.9 | pulled in by pyspark (uv.lock) |
+
+All seven jars are downloaded at image build time with `ADD --checksum=sha256:…`; each sha256 was computed from a Maven Central download whose published `.sha1` matched (2026-12-18).
+
+Findings (2026-12-18):
+- The official `spark:4.1.4-scala2.13-java21-python3-ubuntu` image is Ubuntu 22.04 with **Python 3.10**; the package needs 3.12. The Spark image is therefore `python:3.12.16-slim-trixie` + JRE 21 + `pyspark==4.1.4` from `uv.lock`, so the PySpark version and the Spark version in the image are the same artefact by construction.
+- Pulling `ghcr.io/astral-sh/uv` hung repeatedly on this host; the Spark image installs `uv==0.14.0` with pip instead (same version as the producer image).
+- `ADD <url>` writes files as `root:root 0600`; the jars are copied into the runtime stage with `--chmod=755` or Spark (running as uid 10001) cannot read them and fails with `ClassNotFoundException: org.apache.iceberg.spark.SparkCatalog`.
+
+ClickHouse, Grafana and Prometheus follow in Phases 4–6.
 
 ## Consequences
 - Upgrades are deliberate: bump, run `make lint test test-int`, update this table.

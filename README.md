@@ -13,8 +13,8 @@ A real-time market-data lakehouse: live Binance spot trades and best bid/ask quo
 |---|---|---|
 | 1 | Scaffolding, tooling, CI, real recorded Binance sample | done |
 | 2 | Redpanda + Schema Registry, resilient async producer | done |
-| 3 | Object store + Iceberg REST catalog, Spark bronze/silver | next |
-| 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | — |
+| 3 | Object store + Iceberg REST catalog, Spark bronze/silver | done |
+| 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | next |
 | 5 | Replay, historical backfill, maintenance, DQ, scheduling | — |
 | 6 | Prometheus + Grafana dashboards, alerts | — |
 | 7 | Failure drills, runbooks, Terraform AWS path | — |
@@ -74,27 +74,48 @@ make test-int      # producer → Redpanda → consume back, schema compatibilit
 make down
 ```
 
+The same `make up` starts the lakehouse (Phase 3): Garage (S3), Lakekeeper (Iceberg REST catalog) and one Spark driver with four streaming queries (Kafka → bronze, bronze → silver, for trades and quotes).
+
+```bash
+make test-spark    # Spark tests in the Spark image (no Java on the host)
+make sql q="SELECT count(*) FROM silver.trades"
+make sql q="SELECT symbol, trade_id, count(*) c FROM silver.trades GROUP BY 1,2 HAVING c > 1"   # 0 rows
+make lakehouse-trim   # keep LAKEHOUSE_RETENTION_DAYS days, expire snapshots (run daily; ~2 GB/day otherwise)
+curl -s localhost:8001/metrics | grep spark_query_input_rows_per_second
+```
+
+> **Disk.** The Spark image is 1.8 GB and the test image 2.0 GB. Docker Desktop's disk file grows with every rebuild and only slowly gives space back. On this laptop the host disk filled up twice during Phase 3 and Docker's VM stopped with `I/O error` (it needs a Docker Desktop restart). Keep at least 15 GB free before `make up` or `make test-spark`.
+
 | URL | What |
 |---|---|
 | http://localhost:8090 | Redpanda Console (topics, schemas) — 8090 because 8080 is usually taken by Airflow/Spark |
 | http://localhost:8000/metrics, /healthz | producer metrics and health |
 | localhost:19092 / http://localhost:8081 | Kafka API / Schema Registry |
+| http://localhost:8181/catalog, /management | Lakekeeper Iceberg REST catalog |
+| http://localhost:3900 | Garage S3 API (dev key in `.env.example`) |
+| http://localhost:4040, http://localhost:8001/metrics | Spark UI, streaming query metrics |
 
 Offline (Binance unreachable): set `PRODUCER_SOURCE=replay` in `.env` to feed the recorded capture through the same pipeline.
 
 ## RAM budget
 
-The Docker VM on the development laptop has 7.65 GiB (measured with `docker info`), less than the 10–12 GB the plan assumed, so the `lite` profile is sized for it. Real `docker stats` numbers will replace the targets as services are added.
+The Docker VM on the development laptop has 7.65 GiB (measured with `docker info`), less than the 10–12 GB the plan assumed, so the `lite` profile is sized for it.
 
-| Service | Profile | mem_limit | Measured (`make stats`, live traffic) |
+| Service | Profile | mem_limit | Measured (`docker stats`, live traffic) |
 |---|---|---|---|
-| redpanda | lite | 1536 MiB | 247.6 MiB |
-| redpanda-console | lite | 256 MiB | 28.6 MiB |
-| producer | lite | 256 MiB | 50.3 MiB |
-| topics-init, schemas-init | lite (one-shot) | 128 MiB each | exit after setup |
-| **lite total so far** | | **2048 MiB** | **326.5 MiB** |
+| redpanda | lite | 1536 MiB | 141.9 MiB |
+| redpanda-console | lite | 256 MiB | 25.8 MiB |
+| producer | lite | 256 MiB | 25.0 MiB |
+| garage | lite | 128 MiB | 39.2 MiB |
+| catalog-db (Postgres) | lite | 256 MiB | 129.3 MiB |
+| lakekeeper | lite | 512 MiB | 78.5 MiB (OOM-killed once at 256 MiB, see below) |
+| spark-streaming | lite | 2560 MiB | 2.03 GiB (driver heap 1600m + JVM off-heap + Python) |
+| topics-init, schemas-init, catalog-init, lakekeeper-migrate | lite (one-shot) | 128 MiB each | exit after setup |
+| **lite total** | | **5504 MiB** | **≈ 2.5 GiB** |
 
-Raw output: [docs/evidence/docker_stats_phase2_2026-12-18.txt](docs/evidence/docker_stats_phase2_2026-12-18.txt). Spark, the object store, the Iceberg catalog and ClickHouse are added in Phases 3–4.
+Raw output: [Phase 2](docs/evidence/docker_stats_phase2_2026-12-18.txt), [Phase 3](docs/evidence/docker_stats_phase3_2026-12-20.txt). `make sql`, `make iceberg-init` and `make lakehouse-trim` each start a second Spark driver (768m heap, about 1 GiB resident) next to the streaming one.
+
+The Docker VM is shared with other projects' containers, which have no memory limits. On 2026-12-19 a global OOM in the VM killed the Spark JVM during the backlog catch-up while a `make sql` driver was running. The container restarted and resumed from its checkpoints with no duplicates. ClickHouse (Phase 4) will not fit next to Spark unless the VM gets more memory or Spark is stopped.
 
 ## Repo map
 

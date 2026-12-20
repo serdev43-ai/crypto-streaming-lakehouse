@@ -1,0 +1,10 @@
+# make stats after Phase 3, 2026-12-20T08:45:40Z, live traffic (Sunday), Spark steady state after a catch-up
+$ docker stats --no-stream (csl-* only)
+NAME                                               MEM USAGE / LIMIT     CPU %
+csl-lakekeeper-1                                   78.53MiB / 512MiB     9.86%
+csl-spark-streaming-1                              2.032GiB / 2.5GiB     174.10%
+csl-producer-1                                     25.03MiB / 256MiB     1.68%
+csl-catalog-db-1                                   129.3MiB / 256MiB     12.69%
+csl-garage-1                                       39.17MiB / 128MiB     26.48%
+csl-redpanda-console-1                             25.84MiB / 256MiB     0.00%
+csl-redpanda-1                                     141.9MiB / 1.5GiB     0.63%

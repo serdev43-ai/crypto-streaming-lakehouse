@@ -1,0 +1,49 @@
+# Phase 3 live run, 2026-12-19 (times UTC). Commands and output as run, unedited apart from trimming.
+# The Spark job started at 13:18:24 and caught up a backlog that the producer had written to Redpanda since 2026-12-18 14:49.
+
+$ make test-spark
+======================= 7 passed, 66 deselected in 16.05s =======================
+
+$ docker logs csl-spark-streaming-1 | grep silver_batch   (first batches)
+{"query": "silver_trades", "batch_id": 1, "valid": 199998, "rejected": 0, "dlq": 0, "event": "silver_batch", "timestamp": "2026-12-19T13:18:36.901070Z"}
+{"query": "silver_quotes", "batch_id": 1, "valid": 199998, "rejected": 0, "dlq": 0, "event": "silver_batch", "timestamp": "2026-12-19T13:18:36.982068Z"}
+
+$ make sql q="SELECT (SELECT count(*) FROM bronze.trades_raw) bronze_t, (SELECT count(*) FROM silver.trades) silver_t, (SELECT count(*) FROM (SELECT symbol, trade_id FROM silver.trades GROUP BY 1,2 HAVING count(*)>1)) dup_t, (SELECT count(*) FROM (SELECT symbol, update_id FROM silver.quotes GROUP BY 1,2 HAVING count(*)>1)) dup_q, (SELECT count(*) FROM bronze.trades_raw WHERE NOT decode_ok) undecoded, (SELECT max(trade_time) FROM silver.trades) newest, current_timestamp() now"
++--------+--------+-----+-----+---------+-----------------------+--------------------------+
+|bronze_t|silver_t|dup_t|dup_q|undecoded|newest                 |now                       |
++--------+--------+-----+-----+---------+-----------------------+--------------------------+
+|2200961 |2200504 |0    |0    |0        |2026-12-19 13:20:39.846|2026-12-19 13:20:55.176692|
++--------+--------+-----+-----+---------+-----------------------+--------------------------+
+
+$ make sql q="SELECT 'trades' s, count(*) n, count(DISTINCT kafka_partition, kafka_offset) d, min(kafka_ts) first_ts FROM bronze.trades_raw UNION ALL SELECT 'quotes', ..."
++------+-------+-------+-----------------------+
+|s     |n      |d      |first_ts               |
++------+-------+-------+-----------------------+
+|trades|2201677|2201677|2026-12-18 14:49:52.599|
+|quotes|3599949|3599949|2026-12-18 14:49:52.342|
++------+-------+-------+-----------------------+
+
+$ curl -s localhost:8001/metrics | grep -E '^(spark_query_(input_rows_per_second|kafka_offsets_behind_latest|active)|silver_rows_total)'
+spark_query_input_rows_per_second{query="bronze_trades"} 35.4
+spark_query_input_rows_per_second{query="bronze_quotes"} 19995.8
+spark_query_input_rows_per_second{query="silver_quotes"} 19995.6
+spark_query_input_rows_per_second{query="silver_trades"} 36.2
+spark_query_kafka_offsets_behind_latest{query="bronze_trades"} 0.0
+spark_query_kafka_offsets_behind_latest{query="bronze_quotes"} 2.814984e+06
+spark_query_active{query="bronze_trades"} 1.0
+spark_query_active{query="bronze_quotes"} 1.0
+spark_query_active{query="silver_trades"} 1.0
+spark_query_active{query="silver_quotes"} 1.0
+silver_rows_total{outcome="valid",table="lake.silver.quotes"} 3.399951e+06
+silver_rows_total{outcome="rejected",table="lake.silver.quotes"} 0.0
+silver_rows_total{outcome="dlq",table="lake.silver.quotes"} 0.0
+silver_rows_total{outcome="valid",table="lake.silver.trades"} 2.201323e+06
+silver_rows_total{outcome="rejected",table="lake.silver.trades"} 0.0
+silver_rows_total{outcome="dlq",table="lake.silver.trades"} 0.0
+
+$ docker exec csl-garage-1 /garage bucket info warehouse
+Size:            128.8 MB (122.8 MiB)
+Objects:         606
+
+# 13:23:57 UTC: the host disk filled up during the quotes catch-up; Docker's VM logged
+# "I/O error, dev vda ... op 0x1:(WRITE)" and the daemon stopped answering (see README disk note).

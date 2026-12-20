@@ -1,0 +1,55 @@
+# Incident: host disk full → Docker VM write errors → corrupted Garage metadata and Spark checkpoint
+# 2026-12-19, during the Phase 3 live run. Output below is copied from the real commands, trimmed.
+
+## What happened
+- 13:23:57 UTC: the host disk ran out of space. Docker's VM had grown with image builds from this project and from other projects built at the same time. The VM kernel logged:
+    [kmsg] I/O error, dev vda, sector 91930048 op 0x1:(WRITE) flags 0x103000 phys_seg 8 prio class 0
+    [kmsg] Buffer I/O error on dev vda1, logical block 11488758, lost async page write
+  The Docker daemon stopped answering (even `docker ps` hung) until Docker Desktop was restarted.
+
+## Damage found after the restart
+1. Spark checkpoints: the last offset log entry of both bronze queries was empty, but its commit entry existed.
+    == bronze_trades offsets:30 31 32  commits:30 31 32
+    -- bronze_trades/offsets/32:
+    0 /c/bronze_trades/offsets/32
+   The query failed on start: "Failed to read log file file:/data/checkpoints/bronze_trades/offsets/32. Incomplete log file".
+2. Garage: the sqlite metadata DB was corrupted and some blocks were missing:
+    ERROR garage_block::rc: Failed to fix RC for block 42b5e346e62ec9c3: DB error: database error: Sqlite: database disk image is malformed
+    ERROR garage_block::resync: Error when resyncing b25319ab2cfa5373: Missing block b25319ab2cfa5373: no node returned a valid block
+   S3 requests returned 503: "Could not reach quorum of 1 ... DB error".
+3. Redpanda was unharmed (it fsyncs its log):
+    $ rpk cluster health  -> Healthy: true
+    $ rpk topic describe md.trades.v1 -p  -> LOG-START-OFFSET 0 on every partition (2.24 M trades still retained)
+
+## Why Garage broke
+Garage defaults to `metadata_fsync = false` and `data_fsync = false`. With sqlite this means `PRAGMA synchronous = OFF`
+(Garage configuration reference). Writes that the VM lost after the disk filled left the DB inconsistent.
+
+## Recovery (dev data, rebuildable from Kafka)
+- Stopped the lakehouse services and removed the project's volumes csl_garage-meta, csl_garage-data, csl_catalog-db, csl_spark-checkpoints.
+- Set metadata_fsync = true, data_fsync = true, metadata_auto_snapshot_interval = "6h" in compose/garage/garage.toml.
+- `make up`: catalog-init recreated the warehouse; Spark re-read Kafka from offset 0 and caught up in about 9 minutes.
+- Result after the rebuild:
+    |silver_t|bronze_t|silver_q|bronze_q|bronze_t_rep|bronze_q_rep|dup_t|dup_q|rej_t|rej_q|now                       |
+    |2287784 |2288907 |10440710|10446063|0           |0           |0    |0    |0    |0    |2026-12-19 14:04:53.025315|
+
+## Two more restarts the job survived
+- 14:05:26 UTC, global OOM in the Docker VM (other projects' containers have no memory limit, and a `make sql` driver was running):
+    Out of memory: Killed process 11018 (java) total-vm:11628868kB, anon-rss:1994356kB ... global_oom
+  Docker restarted the container and the queries resumed from their checkpoints.
+- 14:05:43 UTC, planned `docker restart -t 60 csl-spark-streaming-1` (SIGTERM → queries stopped → exit 0).
+- After both restarts:
+    |2297869 |2298152 |10487478|10489134|0           |0           |0    |0    |0    |0    |2026-12-19 14:07:02.788067|
+
+## Lakekeeper OOM (2026-12-20)
+After about 18 h of running, each table had ~2 800 snapshots. While `make lakehouse-trim` ran, Lakekeeper hit its 256 MiB limit:
+    [init.oom-tracer] OOM Killer: 30510 (lakekeeper) total-vm:2184168kB
+Spark's silver queries failed with "Connect to http://lakekeeper:8181 failed: Connection refused", the app exited 1, and Docker restarted it.
+It resumed from its checkpoints. Lakekeeper's limit is now 512 MiB, and the trim keeps the snapshot count low.
+
+## Lessons
+- Keep at least 15 GB free on the host before builds; check `df -h /System/Volumes/Data`.
+- Kafka is the replay source. Bronze can always be rebuilt while retention still covers the gap.
+- A local-FS checkpoint is not safe against lost writes either. The fix for an empty last `offsets/N` is to remove that entry and let Spark re-plan the batch. With Iceberg's epoch check that is only safe if Iceberg has no snapshot for that epoch, so check first:
+  make sql q="SELECT summary['spark.sql.streaming.queryId'], summary['spark.sql.streaming.epochId'] FROM bronze.trades_raw.snapshots ORDER BY committed_at DESC LIMIT 2"
+  (checked 2026-12-20: the bronze sink writes both keys, e.g. bad1c71a-…, 2960).
