@@ -83,6 +83,16 @@ sql: ## Run Spark SQL on the lakehouse: make sql q="SELECT count(*) FROM silver.
 	@$(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m -e LOG_LEVEL=WARN spark-streaming \
 		python -m csl.streaming.sql "$(q)" 2>&1 | grep -v -E '(^| )(WARN|WARNING:?) |^(Setting default log level|To adjust logging|Using Spark)'
 
+CH_CLIENT = $(COMPOSE) exec -T clickhouse sh -c 'clickhouse-client --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" --multiquery'
+
+.PHONY: ch-init
+ch-init: ## Apply sql/clickhouse/*.sql to the running ClickHouse (idempotent)
+	@for f in sql/clickhouse/*.sql; do echo "-- $$f"; $(CH_CLIENT) < $$f || exit 1; done
+
+.PHONY: ch
+ch: ## Query ClickHouse: make ch q="SELECT count() FROM md.trades FINAL"
+	@echo "$(q) FORMAT PrettyCompactMonoBlock" | $(CH_CLIENT)
+
 .PHONY: producer-local
 producer-local: ## Run the producer on the host against the compose broker
 	$(UV) python -m csl.producer.main

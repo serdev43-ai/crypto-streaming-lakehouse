@@ -227,7 +227,37 @@ services:
       garage: {condition: service_healthy}
       lakekeeper: {condition: service_healthy}
 
-  # --- Spark Structured Streaming: Kafka → bronze → silver (one driver, four queries) ---
+  # --- ClickHouse serving layer: reads Kafka itself, Spark writes gold copies (ADR 0009) ---
+  clickhouse:
+    <<: *defaults
+    image: clickhouse/clickhouse-server:26.8.70.13
+    profiles: [lite, full]
+    environment:
+      CLICKHOUSE_DB: md
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-csl}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-dev-only-clickhouse}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "0"
+    ports:
+      - "8123:8123"   # HTTP interface (clickhouse-connect, Grafana, curl)
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./compose/clickhouse/config.d/csl.xml:/etc/clickhouse-server/config.d/csl.xml:ro
+      # Runs once, on an empty data volume; `make ch-init` re-applies (all IF NOT EXISTS).
+      - ./sql/clickhouse:/docker-entrypoint-initdb.d:ro
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    # max_server_memory_usage is 768 MiB (config.d): headroom for the binary and page cache.
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    depends_on:
+      schemas-init: {condition: service_completed_successfully}
+
+  # --- Spark Structured Streaming: Kafka → bronze → silver → gold (one driver, six queries) ---
   spark-streaming:
     <<: *defaults
     image: csl-spark:dev
@@ -242,6 +272,8 @@ services:
       SCHEMA_REGISTRY_URL: http://redpanda:8081
       ICEBERG_REST_URI: http://lakekeeper:8181/catalog
       SPARK_CHECKPOINT_DIR: /data/checkpoints
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_HTTP_PORT: "8123"
     ports:
       - "4040:4040"   # Spark UI
       - "8001:8001"   # Prometheus metrics
@@ -261,6 +293,7 @@ services:
       topics-init: {condition: service_completed_successfully}
       schemas-init: {condition: service_completed_successfully}
       catalog-init: {condition: service_completed_successfully}
+      clickhouse: {condition: service_healthy}
 
 volumes:
   redpanda-data:
@@ -269,3 +302,4 @@ volumes:
   garage-data:
   catalog-db:
   spark-checkpoints:
+  clickhouse-data:

@@ -106,7 +106,7 @@ class Settings(BaseSettings):
     # --- ClickHouse ---
     clickhouse_host: str = "localhost"
     clickhouse_http_port: int = 8123
-    clickhouse_user: str = "default"
+    clickhouse_user: str = "csl"
     clickhouse_password: str = ""
 
     # --- Ops ---
