@@ -94,6 +94,8 @@ class Settings(BaseSettings):
     dq_max_trade_age_s: int = Field(default=7 * 24 * 3600, ge=0)
     # `make lakehouse-trim` keeps this many whole UTC days (today included) in bronze/silver.
     lakehouse_retention_days: int = Field(default=3, ge=1)
+    # The streaming driver expires Iceberg snapshots this often (0 = never); see lakehouse_trim.
+    snapshot_expire_interval_s: int = Field(default=3600, ge=0)
     # Gold (ADR 0008): fewer, larger MERGEs than silver; a gold row changes at most every 30 s.
     gold_trigger_seconds: int = Field(default=30, ge=1)
     # Caps a gold micro-batch when it starts on a large silver table (first run, catch-up).

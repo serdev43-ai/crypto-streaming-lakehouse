@@ -164,7 +164,8 @@ services:
     # No host port: 5432 is often taken on dev laptops and only Lakekeeper needs the database.
     volumes:
       - catalog-db:/var/lib/postgresql/data
-    mem_limit: 256m
+    # 256m was OOM-killed with ~5 000 snapshots per table (2026-12-20); expiry now runs hourly.
+    mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U lakekeeper -d lakekeeper"]
       interval: 3s

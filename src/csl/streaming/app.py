@@ -11,16 +11,23 @@ from __future__ import annotations
 import signal
 import sys
 import threading
+import time
+from datetime import UTC, datetime
 from types import FrameType
+from typing import TYPE_CHECKING
 
 from confluent_kafka.schema_registry import SchemaRegistryClient
 from prometheus_client import start_http_server
 
+from csl.batch.lakehouse_trim import expire_statements
 from csl.common.config import Settings, get_settings
 from csl.common.logging import configure_logging, get_logger
 from csl.streaming import bronze, ddl, gold, metrics, silver
 from csl.streaming.avro import registered_schemas
 from csl.streaming.session import build_session
+
+if TYPE_CHECKING:
+    from pyspark.sql import SparkSession
 
 log = get_logger(__name__)
 
@@ -49,6 +56,17 @@ def make_serving_sink(settings: Settings) -> gold.Sink | None:
     return ClickHouseSink(settings).insert_rows
 
 
+def expire_snapshots(spark: SparkSession, catalog: str) -> None:
+    """Runs on the main thread between query health checks; the queries keep running in their
+    own threads. Failures are logged, not fatal: a conflicting commit just means next hour."""
+    for stmt in expire_statements(catalog, datetime.now(UTC)):
+        try:
+            spark.sql(stmt).collect()
+        except Exception as exc:  # maintenance must not stop ingestion
+            log.warning("expire_snapshots_failed", statement=stmt, error=str(exc)[:500])
+    log.info("snapshots_expired", catalog=catalog)
+
+
 def run(settings: Settings) -> int:
     stop = threading.Event()
 
@@ -63,6 +81,10 @@ def run(settings: Settings) -> int:
     spark = build_session(settings, "csl-streaming")
     spark.streams.addListener(metrics.make_listener())
     ddl.apply(spark)
+    if settings.snapshot_expire_interval_s:
+        # Before the queries start: after downtime there may be thousands of snapshots.
+        expire_snapshots(spark, settings.iceberg_catalog)
+    next_expiry = time.monotonic() + settings.snapshot_expire_interval_s
 
     registry = SchemaRegistryClient({"url": settings.schema_registry_url})
     cat = settings.iceberg_catalog
@@ -114,6 +136,9 @@ def run(settings: Settings) -> int:
                     log.error("query_failed", query=q.name, error=str(q.exception()))
                 exit_code = 1
                 break
+            if settings.snapshot_expire_interval_s and time.monotonic() >= next_expiry:
+                expire_snapshots(spark, settings.iceberg_catalog)
+                next_expiry = time.monotonic() + settings.snapshot_expire_interval_s
     finally:
         for q in queries:
             if q.isActive:

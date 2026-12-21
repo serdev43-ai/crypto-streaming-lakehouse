@@ -8,6 +8,7 @@ from csl.batch.lakehouse_trim import (
     PARTITION_COLUMNS,
     SNAPSHOT_ONLY,
     cutoff_day,
+    expire_statements,
     trim_statements,
 )
 from csl.streaming import ddl
@@ -29,7 +30,8 @@ def test_statements_are_partition_aligned_and_keep_the_last_hour_of_snapshots() 
     assert stmts[0] == (
         "DELETE FROM lake.bronze.trades_raw WHERE trade_time < TIMESTAMP '2026-12-17 00:00:00'"
     )
-    assert stmts[1] == (
+    # Deletes first, then expiry, so the snapshots the deletes create are expired too.
+    assert stmts[len(PARTITION_COLUMNS)] == (
         "CALL lake.system.expire_snapshots(table => 'bronze.trades_raw', "
         "older_than => TIMESTAMP '2026-12-19 13:30:00', retain_last => 5)"
     )
@@ -46,3 +48,11 @@ def test_every_table_in_the_ddl_is_trimmed() -> None:
     for table, column in PARTITION_COLUMNS.items():
         block = text.split(f"CREATE TABLE IF NOT EXISTS {table} (")[1].split("TBLPROPERTIES")[0]
         assert f"PARTITIONED BY (days({column}))" in block, table
+
+
+def test_expiry_covers_every_table_including_gold() -> None:
+    now = datetime(2026, 12, 19, 14, 30, tzinfo=UTC)
+    stmts = expire_statements("lake", now)
+    assert len(stmts) == len(PARTITION_COLUMNS) + len(SNAPSHOT_ONLY)
+    assert all(s.startswith("CALL lake.system.expire_snapshots(") for s in stmts)
+    assert any("'gold.ohlcv_1m'" in s for s in stmts)

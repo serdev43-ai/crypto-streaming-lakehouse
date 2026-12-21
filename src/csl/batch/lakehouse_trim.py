@@ -54,24 +54,25 @@ def cutoff_day(today: date, days: int) -> date:
     return today - timedelta(days=days - 1)
 
 
+def expire_statements(catalog: str, now: datetime) -> list[str]:
+    """expire_snapshots for every table. Also run hourly by the streaming driver: Lakekeeper
+    reads all snapshots on each commit, and with ~5 000 per table its Postgres backend was
+    OOM-killed at 256 MiB (2026-12-20), which failed every streaming query."""
+    expire_before = (now - SNAPSHOT_GRACE).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+    return [
+        f"CALL {catalog}.system.expire_snapshots(table => '{table}', "
+        f"older_than => TIMESTAMP '{expire_before}', retain_last => {RETAIN_LAST_SNAPSHOTS})"
+        for table in (*PARTITION_COLUMNS, *SNAPSHOT_ONLY)
+    ]
+
+
 def trim_statements(catalog: str, days: int, now: datetime) -> list[str]:
     keep_from = cutoff_day(now.astimezone(UTC).date(), days)
-    expire_before = (now - SNAPSHOT_GRACE).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-
-    def expire(table: str) -> str:
-        return (
-            f"CALL {catalog}.system.expire_snapshots(table => '{table}', "
-            f"older_than => TIMESTAMP '{expire_before}', retain_last => {RETAIN_LAST_SNAPSHOTS})"
-        )
-
-    out: list[str] = []
-    for table, column in PARTITION_COLUMNS.items():
-        out.append(
-            f"DELETE FROM {catalog}.{table} WHERE {column} < TIMESTAMP '{keep_from} 00:00:00'"
-        )
-        out.append(expire(table))
-    out.extend(expire(table) for table in SNAPSHOT_ONLY)
-    return out
+    deletes = [
+        f"DELETE FROM {catalog}.{table} WHERE {column} < TIMESTAMP '{keep_from} 00:00:00'"
+        for table, column in PARTITION_COLUMNS.items()
+    ]
+    return deletes + expire_statements(catalog, now)
 
 
 def run(spark: SparkSession, catalog: str, days: int, now: datetime | None = None) -> None:
