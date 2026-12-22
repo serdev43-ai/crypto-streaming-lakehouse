@@ -11,6 +11,8 @@ with MERGE (update if present, insert if not). Consequences:
 Finality: `is_final = window_end <= watermark`, watermark = newest event time in the batch
 minus LATE_THRESHOLD_S. Once final, a window stays final (the MERGE source ORs in the stored
 flag). A final window whose values change later counts as a revision (Prometheus counter).
+The last batch that touches a window usually ends less than 30 s after the window does, so
+each batch also closes windows that no new row touched but that the watermark has passed.
 
 Anomalies are evaluated on the driver for final 1m candles that have no anomaly row yet, one
 minute behind the watermark so the matching spread minute is usually written already.
@@ -186,8 +188,9 @@ def with_finality(df: DataFrame, watermark_us: int, updated_at: datetime) -> Dat
 
 @dataclass(frozen=True)
 class MergeResult:
-    rows: list[dict[str, Any]]
+    rows: list[dict[str, Any]]  # everything written: recomputed windows, then closed ones
     revisions: int
+    closed: int = 0
 
 
 def merge_windows(
@@ -197,9 +200,14 @@ def merge_windows(
     values: list[str],
     lo_us: int,
     hi_us: int,
+    close_before: tuple[int, datetime] | None = None,
 ) -> MergeResult:
     """Upsert recomputed windows. `lo_us..hi_us` bounds window_start on both sides so Iceberg
-    only reads the target files that can match (same pruning idea as silver, ADR 0007)."""
+    only reads the target files that can match (same pruning idea as silver, ADR 0007).
+
+    `close_before` = (watermark_us, updated_at), passed by the stream only: windows still open
+    behind that watermark are written too, with is_final = true. Their values are already
+    right, because every silver row reaches gold through a batch that recomputed its window."""
     from pyspark.sql import functions as F  # noqa: PLC0415
 
     columns = source.columns
@@ -234,6 +242,11 @@ def merge_windows(
     collected = upsert.collect()
     revisions = sum(1 for r in collected if r["_revised"])
     rows = [{c: r[c] for c in columns} for r in collected]
+    closed: list[dict[str, Any]] = []
+    if close_before is not None:
+        closed = _open_windows_behind(spark, target, columns, rows, *close_before)
+        rows += closed
+        lo_us = min([lo_us, *(_epoch_us(r["window_start"]) for r in closed)])
     if rows:
         view = target.replace(".", "_") + "_src"
         schema = upsert.drop("_revised").schema
@@ -247,7 +260,39 @@ def merge_windows(
             f"AND timestamp_micros({hi_us}) "
             "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"
         )
-    return MergeResult(rows, revisions)
+    return MergeResult(rows, revisions, len(closed))
+
+
+def _epoch_us(naive_utc: datetime) -> int:
+    """PySpark returns naive datetimes; the session and process time zone are UTC."""
+    return int(naive_utc.replace(tzinfo=UTC).timestamp()) * US
+
+
+def _open_windows_behind(
+    spark: SparkSession,
+    target: str,
+    columns: list[str],
+    recomputed: list[dict[str, Any]],
+    watermark_us: int,
+    updated_at: datetime,
+) -> list[dict[str, Any]]:
+    from pyspark.sql import functions as F  # noqa: PLC0415
+
+    keys = {(r["symbol"], r["window_start"]) for r in recomputed}
+    stale = (
+        spark.table(target)
+        .where(
+            ~F.col("is_final") & (F.col("window_end") <= F.timestamp_micros(F.lit(watermark_us)))
+        )
+        .select(*columns)
+        .collect()
+    )
+    now = updated_at.astimezone(UTC).replace(tzinfo=None)
+    return [
+        {**{c: r[c] for c in columns}, "is_final": True, "updated_at": now}
+        for r in stale
+        if (r["symbol"], r["window_start"]) not in keys
+    ]
 
 
 def _symbols(keys: DataFrame) -> list[str]:
@@ -444,16 +489,17 @@ def process_trades(
     try:
         bounds = _batch_bounds(batch, "trade_time")
         if bounds is None:
-            return {"windows_1m": 0, "windows_5m": 0, "revisions": 0, "anomalies": 0}
+            return {"windows_1m": 0, "windows_5m": 0, "closed": 0, "revisions": 0, "anomalies": 0}
         _, lo, hi = bounds
         watermark = hi - settings.late_threshold_s * US
         keys = batch.select("symbol", window_start("trade_time", 60).alias("window_start"))
         keys = keys.distinct().persist()
         one, five = recompute_trades(spark, tables, keys, lo, hi, watermark, updated_at)
         lo5, hi5 = floor_us(lo, 300), floor_us(hi, 300)
-        r1 = merge_windows(spark, one, tables.ohlcv_1m, OHLCV_VALUES, floor_us(lo, 60), hi)
-        r5 = merge_windows(spark, five, tables.ohlcv_5m, OHLCV_VALUES, lo5, hi5)
-        symbols = _symbols(keys)
+        close = (watermark, updated_at)
+        r1 = merge_windows(spark, one, tables.ohlcv_1m, OHLCV_VALUES, floor_us(lo, 60), hi, close)
+        r5 = merge_windows(spark, five, tables.ohlcv_5m, OHLCV_VALUES, lo5, hi5, close)
+        symbols = sorted({r["symbol"] for r in r1.rows})  # recomputed and just closed
         keys.unpersist()
     finally:
         batch.unpersist()
@@ -464,8 +510,9 @@ def process_trades(
         if anomalies:
             sink("anomalies_1m", anomalies)
     counts = {
-        "windows_1m": len(r1.rows),
-        "windows_5m": len(r5.rows),
+        "windows_1m": len(r1.rows) - r1.closed,
+        "windows_5m": len(r5.rows) - r5.closed,
+        "closed": r1.closed + r5.closed,
         "revisions": r1.revisions + r5.revisions,
         "anomalies": sum(1 for a in anomalies if a["is_anomaly"]),
     }
@@ -488,19 +535,31 @@ def process_quotes(
     try:
         bounds = _batch_bounds(batch, "ingest_ts")
         if bounds is None:
-            return {"windows_1m": 0, "revisions": 0}
+            return {"windows_1m": 0, "closed": 0, "revisions": 0}
         _, lo, hi = bounds
         watermark = hi - settings.late_threshold_s * US
         keys = batch.select("symbol", window_start("ingest_ts", 60).alias("window_start"))
         keys = keys.distinct().persist()
         one = recompute_spread(spark, tables, keys, lo, hi, watermark, updated_at)
-        result = merge_windows(spark, one, tables.spread_1m, SPREAD_VALUES, floor_us(lo, 60), hi)
+        result = merge_windows(
+            spark,
+            one,
+            tables.spread_1m,
+            SPREAD_VALUES,
+            floor_us(lo, 60),
+            hi,
+            (watermark, updated_at),
+        )
         keys.unpersist()
     finally:
         batch.unpersist()
     if sink is not None:
         sink("spread_1m", result.rows)
-    counts = {"windows_1m": len(result.rows), "revisions": result.revisions}
+    counts = {
+        "windows_1m": len(result.rows) - result.closed,
+        "closed": result.closed,
+        "revisions": result.revisions,
+    }
     log.info("gold_quotes_batch", batch_id=batch_id, **counts)
     return counts
 

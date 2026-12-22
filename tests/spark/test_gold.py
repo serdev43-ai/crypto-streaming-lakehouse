@@ -164,6 +164,38 @@ def test_late_trade_recomputes_a_final_window_and_counts_a_revision(
     assert tables.table(TABLES.ohlcv_1m).count() == 2
 
 
+def test_a_window_is_closed_even_if_no_later_batch_touches_it(
+    tables: SparkSession, settings: Settings
+) -> None:
+    """Live finding: the batch holding a minute's last trade ends before end + 30 s, so its own
+    watermark cannot close the window, and nothing recomputes that window afterwards."""
+    first = write_trades(
+        tables,
+        [("BTCUSDT", 1, "100", "1", at(10), False), ("BTCUSDT", 2, "101", "1", at(59), False)],
+    )
+    process_trades(first, 0, settings, TABLES, now=NOW)
+    before = candle(tables, TABLES.ohlcv_1m, "BTCUSDT", T0)
+    assert not before.is_final
+
+    sent: dict[str, list[dict[str, Any]]] = {}
+    other = write_trades(tables, [("ETHUSDT", 1, "3000", "1", at(100), False)])
+    later = NOW + timedelta(seconds=30)
+    counts = process_trades(other, 1, settings, TABLES, sent.__setitem__, now=later)
+
+    after = candle(tables, TABLES.ohlcv_1m, "BTCUSDT", T0)
+    assert after.is_final and after.updated_at > before.updated_at
+    assert (after.open, after.close, after.trade_count) == (before.open, before.close, 2)
+    assert counts["windows_1m"] == 1 and counts["closed"] == 1 and counts["revisions"] == 0
+    assert {(r["symbol"], r["is_final"]) for r in sent["ohlcv_1m"]} == {
+        ("ETHUSDT", False),
+        ("BTCUSDT", True),
+    }
+    # Nothing left to close: the next batch does not rewrite it.
+    more = write_trades(tables, [("ETHUSDT", 2, "3000", "1", at(101), False)])
+    assert process_trades(more, 2, settings, TABLES, now=later)["closed"] == 0
+    assert tables.table(TABLES.ohlcv_1m).count() == 2
+
+
 def test_spread_minute_statistics(tables: SparkSession, settings: Settings) -> None:
     batch = write_quotes(
         tables,
@@ -176,7 +208,7 @@ def test_spread_minute_statistics(tables: SparkSession, settings: Settings) -> N
     )
     counts = process_quotes(batch, 0, settings, TABLES, now=NOW)
 
-    assert counts == {"windows_1m": 2, "revisions": 0}
+    assert counts == {"windows_1m": 2, "closed": 0, "revisions": 0}
     s = candle(tables, TABLES.spread_1m, "ETHUSDT", T0)
     assert (s.avg_spread_bps, s.min_spread_bps, s.max_spread_bps) == (
         Decimal("2.000000"),
