@@ -206,5 +206,9 @@ stats: ## One-shot memory/CPU per container (for the README RAM table)
 		$$($(COMPOSE) ps -q)
 
 .PHONY: demo
-demo: ## End-to-end demo (arrives in Phase 6)
-	@echo "demo: not implemented yet (Phase 6)"
+demo: up ## Start everything, print the URLs, count two minutes of traffic per layer
+	$(UV) python scripts/demo.py
+
+.PHONY: verify-dashboards
+verify-dashboards: ## Run the query of every Grafana panel (exit 1 on an error or an empty panel)
+	$(UV) python scripts/verify_dashboards.py
