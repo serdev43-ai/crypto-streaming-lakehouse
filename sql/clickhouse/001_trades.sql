@@ -54,7 +54,11 @@ ENGINE = ReplacingMergeTree(ingest_ts)
 PARTITION BY toYYYYMMDD(trade_time)
 ORDER BY (symbol, trade_id)
 -- 3 days, not 30: host disk is tight; Iceberg silver is the long-term copy.
-TTL toDateTime(trade_time) + INTERVAL 3 DAY;
+TTL toDateTime(trade_time) + INTERVAL 3 DAY
+-- The Kafka offset is committed right after the insert, so the insert must be on disk first:
+-- without fsync a power loss on 2026-12-21 lost the last ~3 s of rows, offsets committed.
+-- One small part per 2 s flush, so the cost is small.
+SETTINGS fsync_after_insert = 1, fsync_part_directory = 1;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS md.trades_mv TO md.trades AS
 SELECT

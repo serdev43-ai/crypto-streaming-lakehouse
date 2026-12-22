@@ -16,7 +16,10 @@ ensure_topic() {
     rpk topic create "$name" --partitions "$partitions" --replicas 1
   fi
   # alter-config is idempotent, so config changes in .env apply on the next `make up`.
+  # write.caching: dev-container mode turns it on, so acks=all returned before fsync, and a
+  # power loss on 2026-12-21 dropped the log tail and reused its offsets. false = fsync first.
   rpk topic alter-config "$name" \
+    --set "write.caching=false" \
     --set "retention.ms=$RET_MS" \
     --set "retention.bytes=$RET_BYTES" \
     --set "segment.bytes=$SEG_BYTES" \
@@ -30,5 +33,5 @@ ensure_topic md.dlq.v1 1
 
 rpk topic list
 for t in md.trades.v1 md.dlq.v1; do
-  rpk topic describe "$t" --print-configs | grep -E '^(retention\.(ms|bytes)|segment\.bytes|cleanup\.policy) '
+  rpk topic describe "$t" --print-configs | grep -E '^(retention\.(ms|bytes)|segment\.bytes|write\.caching|cleanup\.policy) '
 done
