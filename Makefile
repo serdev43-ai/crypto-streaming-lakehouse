@@ -85,9 +85,29 @@ sql: ## Run Spark SQL on the lakehouse: make sql q="SELECT count(*) FROM silver.
 
 CH_CLIENT = $(COMPOSE) exec -T clickhouse sh -c 'clickhouse-client --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" --multiquery'
 
+QUALITY_RUN = $(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m -e LOG_LEVEL=WARN spark-streaming
+QUALITY_FILTER = grep -v -E '(^| )(WARN|WARNING:?) |^(Setting default log level|To adjust logging|Using Spark)'
+
+.PHONY: verify-gold
+verify-gold: ## Gold: unique keys, all symbols present, OHLCV = recount from silver (exit 1 on FAIL)
+	@set -o pipefail; $(QUALITY_RUN) python -m csl.quality.verify_gold 2>&1 | $(QUALITY_FILTER)
+
+.PHONY: verify-serving
+verify-serving: ## ClickHouse vs lakehouse: no Kafka errors, md.ohlcv_1m = gold, trade counts agree
+	@set -o pipefail; $(QUALITY_RUN) python -m csl.quality.verify_serving 2>&1 | $(QUALITY_FILTER)
+
+.PHONY: e2e-latency
+e2e-latency: ## p50/p95/p99 latency per path; saved to docs/evidence/latency_<date>.txt
+	@set -o pipefail; $(QUALITY_RUN) python -m csl.quality.latency $(ARGS) 2>&1 | $(QUALITY_FILTER) \
+		| tee docs/evidence/latency_$$(date -u +%Y-%m-%d).txt
+
 .PHONY: ch-init
 ch-init: ## Apply sql/clickhouse/*.sql to the running ClickHouse (idempotent)
 	@for f in sql/clickhouse/*.sql; do echo "-- $$f"; $(CH_CLIENT) < $$f || exit 1; done
+
+.PHONY: ch-replay
+ch-replay: ## Re-read trades from Kafka into ClickHouse (idempotent): make ch-replay SINCE=2026-12-21T15:50
+	@bash scripts/ch_replay.sh $(SINCE)
 
 .PHONY: ch
 ch: ## Query ClickHouse: make ch q="SELECT count() FROM md.trades FINAL"

@@ -80,12 +80,12 @@ def test_bronze_and_silver_grow_and_bronze_is_never_behind() -> None:
     assert later["silver.quotes"] <= later["bronze.quotes_raw"]
 
 
-def test_streaming_metrics_report_four_active_queries() -> None:
+def test_streaming_metrics_report_six_active_queries() -> None:
     body = httpx.get(METRICS, timeout=5).text
     active = [
         line
         for line in body.splitlines()
         if line.startswith("spark_query_active{") and line.endswith(" 1.0")
     ]
-    assert len(active) == 4, active
+    assert len(active) == 6, active
     assert 'silver_rows_total{outcome="valid",table="lake.silver.trades"}' in body
