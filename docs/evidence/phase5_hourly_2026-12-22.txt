@@ -1,0 +1,49 @@
+Two hourly cycles after the fixes of phase 5, 2026-12-22 UTC.
+
+== Streaming driver: the hourly snapshot expiry used to end in OutOfMemoryError
+$ docker logs csl-spark-streaming-1 | grep snapshots_expired
+{"logger_name": "csl.batch.lakehouse_trim", "catalog": "lake", "failed": [], "event": "snapshots_expired", "level": "info", "timestamp": "2026-12-22T14:10:18.750653Z"}
+{"logger_name": "csl.batch.lakehouse_trim", "catalog": "lake", "failed": [], "event": "snapshots_expired", "level": "info", "timestamp": "2026-12-22T15:10:47.040618Z"}
+{"logger_name": "csl.batch.lakehouse_trim", "catalog": "lake", "failed": [], "event": "snapshots_expired", "level": "info", "timestamp": "2026-12-22T16:11:16.042162Z"}
+$ docker inspect csl-spark-streaming-1
+started=2026-12-22T14:10:05.809929888Z restarts=0
+
+== Scheduled hourly job
+15:10 maintenance exit=0, 246 s; reaggregate_late exit=0, 25 s
+      (bronze.trades_raw 897 -> 28 files, silver.trades 1 091 -> 11)
+16:10 maintenance exit=1, 127 s; reaggregate_late exit=0, 40 s
+      silver.trades was compacted (347 -> 12 files), then rewrite_manifests lost a race with a commit
+      of the stream:
+      ValidationException: Deleted manifest .../78d5f80c-...-m5.avro could not be found in the latest
+      snapshot 1303014950467596080
+      The call is now repeated on a commit conflict, like the gold MERGE.
+
+== The same job by hand with the fix (no conflict occurred in this run; the retry is covered by
+   tests/unit/test_maintenance.py)
+job=hourly step="python -m csl.batch.maintenance" status=started at=2026-12-22T16:17:07Z
+iceberg maintenance 2026-12-22 16:17 UTC
+table                    files before    avg KB  files after    avg KB
+bronze.trades_raw                  47   2,260.9           12   8,833.4
+bronze.quotes_raw                  47  11,390.7           14  38,265.9
+silver.trades                      43   3,467.1           10  14,886.3
+silver.trades_rejected              0       0.0            0       0.0
+silver.quotes                      43   9,500.1           11  37,138.8
+silver.quotes_rejected              0       0.0            0       0.0
+bronze.trades_dump                 15   3,511.6           15   3,511.6
+gold.ohlcv_1m                       3     349.0            3     349.3
+gold.ohlcv_5m                       2     126.2            2     126.2
+gold.spread_1m                      5      43.8            5      43.7
+gold.anomalies_1m                 336       5.7          337       5.7
+gold.reconciliation_daily            2       4.3            2       4.3
+gold.dq_results                     1       3.4            1       3.4
+bronze._backfill_manifest            1       2.9            1       2.9
+job=hourly step="python -m csl.batch.maintenance" exit=0 seconds=77
+job=hourly step="python -m csl.batch.reaggregate_late --from 2026-12-22T14:03 --to 2026-12-22T16:03" status=started at=2026-12-22T16:18:24Z
+job=hourly step="python -m csl.batch.reaggregate_late --from 2026-12-22T14:03 --to 2026-12-22T16:03" exit=0 seconds=21
+
+== make dq keeps failing trade_id_gap_ratio, and it is right
+The connection to Binance dropped twice after the disk incident. Missing ids per hour:
+
+hour (UTC)   producer gap log   dq, from silver.trades   cause in the producer log
+14           11 471             11 471                   ws_read_timeout 14:39:11, then DNS errors until 14:40:00
+15            3 911              3 911                   keepalive ping timeout 15:45:45

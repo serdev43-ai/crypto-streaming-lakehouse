@@ -15,6 +15,7 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 - Fixed: the hourly snapshot expiry ran out of memory and stopped the streaming queries.
 - Fixed: a disk failure could leave empty checkpoint files and the driver would not start. It now repairs them, and restores a bronze batch's offsets from the table.
 - Fixed: ClickHouse merged parts are fsynced; `DROP TABLE … PURGE` works with the REST catalog.
+- Fixed: hourly maintenance failed when the stream committed during the manifest rewrite; the call is now repeated.
 - Spark image: dependencies and code are in separate layers, so a rebuild adds about 0.5 MB instead of 1.3 GB.
 - Incident: the host disk filled up three times on 2026-12-22 and Docker's disk went read-only (`docs/evidence/incident_docker_disk_2026-12-22.txt`).
 - Known gaps: quotes lost during an outage cannot be backfilled; dump trades do not reach ClickHouse `md.trades`; no Trino.

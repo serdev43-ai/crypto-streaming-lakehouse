@@ -23,6 +23,8 @@ First run (`docs/evidence/maintenance_2026-12-22.txt`), 9 min 15 s with the stre
 | silver.trades | 9 915 | 4 |
 | silver.quotes | 9 883 | 5 |
 
+The manifest rewrite can lose a race with a streaming commit. Iceberg rejects it and nothing is written, so the call is repeated (`docs/evidence/phase5_hourly_2026-12-22.txt`).
+
 Compaction commits `replace` snapshots, which the streaming reader skips, so nothing is read twice (`tests/spark/test_maintenance.py`).
 
 ## Damaged checkpoints
