@@ -267,3 +267,13 @@ prozorro-spend-analytics-airflow-apiserver-1 145.5MiB / 7.653GiB
 prozorro-spend-analytics-airflow-dag-processor-1 172.1MiB / 7.653GiB
 prozorro-spend-analytics-airflow-scheduler-1 224.7MiB / 7.653GiB
 prozorro-spend-analytics-postgres-1 36.74MiB / 7.653GiB
+
+=== Not a drill: the host disk filled up at 20:13 ===
+Another project's build on the laptop took about 15 GB in three minutes (host_disk_free_bytes, GiB):
+20:12 16.5 | 20:13 12.5 | 20:14 6.6 | 20:15 2.6
+20:15:06 HostDiskLow fired, 20:15:36 HostDiskCritical fired
+20:16    961 MB free (df)
+20:16:25 this stack was stopped by hand, all containers down by 20:17:01
+20:17:15 18.6 GB free again, the build had ended
+20:18:08 stack started, no checkpoint file needed a repair
+The trades of these two minutes come with the next daily dump; the quotes are lost.
