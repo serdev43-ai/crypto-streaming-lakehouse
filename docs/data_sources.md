@@ -63,8 +63,8 @@ Observed volume (90 s window): BTCUSDT and SOLUSDT filled the 83-line cap per st
 | Klines URL | `https://data.binance.vision/data/spot/daily/klines/{SYMBOL}/1m/{SYMBOL}-1m-{YYYY-MM-DD}.zip` |
 | Checksum | same URL + `.CHECKSUM`, content `<sha256>  <file name>`; verified with `shasum -a 256 -c` |
 | Format | one headerless CSV inside the zip |
-| Publication delay | the 2026-12-16 ATOMUSDT trades CSV is stamped 2026-12-17 01:11; the BTCUSDT zip was last modified 2026-12-17 02:29 GMT; on 2026-12-18 the 12-17 files were already there → roughly 1–3 h after the UTC day ends |
-| Size | ATOMUSDT trades 2026-12-16: 223 KB zip, 17 978 rows; BTCUSDT same day: 39.7 MB zip |
+| Publication delay | the 2026-12-16 ATOMUSDT trades CSV is stamped 2026-12-17 01:11; the BTCUSDT zip was last modified 2026-12-17 02:29 GMT; on 2026-12-18 the 12-17 files were already there → roughly 1–3 h after the UTC day ends. The 12-21 files of the traded symbols were published 02:39–02:46 UTC on 12-22; the daily job runs at 05:00 |
+| Size | ATOMUSDT trades 2026-12-16: 223 KB zip, 17 978 rows; BTCUSDT same day: 39.7 MB zip. All 15 symbols for 2026-12-21: 7.36 M trades |
 
 ### Trades CSV (7 columns)
 ```

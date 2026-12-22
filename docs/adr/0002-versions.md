@@ -67,6 +67,7 @@ The brief assumed 10–12 GB for Docker. With 7.65 GiB the `lite` profile target
 | quay.io/lakekeeper/catalog | v0.15.3 | yes (multi-arch) | quay.io, 2026-12-18 | Iceberg REST catalog (ADR 0006) |
 | postgres | 17.7-alpine | yes (multi-arch) | Docker Hub, 2026-12-18 | Lakekeeper state |
 | clickhouse/clickhouse-server | 26.8.70.13 | yes (multi-arch) | Docker Hub, 2026-12-20 | serving layer (ADR 0009). LTS on purpose; the newest stable was 26.12.1 |
+| prom/pushgateway | v1.11.5 | yes (multi-arch) | Docker Hub, 2026-12-22 | metrics of batch jobs (Phase 5) |
 
 ## Spark ↔ Iceberg matrix (Phase 3)
 
@@ -89,6 +90,8 @@ Findings (2026-12-18):
 - `ADD <url>` writes files as `root:root 0600`; the jars are copied into the runtime stage with `--chmod=755` or Spark (running as uid 10001) cannot read them and fails with `ClassNotFoundException: org.apache.iceberg.spark.SparkCatalog`.
 
 Phase 4 adds `clickhouse-connect` 1.14.0 (HTTP client for the gold sink) to the Spark image.
+
+Phase 5 adds `supercronic` v0.2.52 to the Spark image: a static binary from its GitHub release, arm64 and amd64, both pinned by sha256 (2026-12-22; ADR 0012).
 
 Grafana and Prometheus follow in Phase 6.
 

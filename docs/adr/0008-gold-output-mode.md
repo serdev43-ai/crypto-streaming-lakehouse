@@ -28,6 +28,10 @@ The unit and Spark tests passed; comparing with real data found three problems.
 2. **Gold lost trades.** Each streaming query runs in a cloned Spark session, and each clone has its own Iceberg table cache. Gold recomputed windows from stale `silver.trades` metadata. The catalog now has `cache-enabled=false`, at the cost of one small REST call per table read. Rebuilding the affected 25 hours changed 5 477 final windows.
 3. **MERGE could not be planned** when its source view read Iceberg tables itself (`No plan for TableReference`, Spark 4.1). The recomputed rows are collected first (tens per batch) and the MERGE source is built from them.
 
+## Changed in Phase 5
+- The batch jobs write gold too. Iceberg rejects the later of two overlapping MERGE commits. A rejected commit wrote nothing, so the statement is run again, up to four times (`merge_with_retry`).
+- The gold stream ignores silver rows with `source = 'dump'`; the backfill rebuilds gold for its own range (ADR 0010).
+
 ## Consequences
 - A batch reads silver again for the touched windows. Iceberg prunes by symbol and time, and a gold trades batch took 3.0 s on average (19 batches, 2026-12-22).
 - Rows go through the driver, so the reaggregation job works hour by hour.

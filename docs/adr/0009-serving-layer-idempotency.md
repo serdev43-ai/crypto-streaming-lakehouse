@@ -31,8 +31,9 @@ The two feeds are also a test of each other. `make verify-serving` compares trad
   - ClickHouse does not fsync inserts, but the Kafka offsets were already committed. 1 572 rows were missing: one hole per partition, the only holes in 8.9 M rows. The two Kafka-fed tables now use `fsync_after_insert` and `fsync_part_directory`.
   - Redpanda in `dev-container` mode has `write.caching=true`, so `acks=all` returned before fsync. The log tail was lost and its offsets were given to new messages. The topics now set `write.caching=false`.
   - `make ch-replay SINCE=…` moved the group back and read the range again. After it both paths agreed on every minute.
+- **Disk failure on 2026-12-22.** One merged part of `md.quotes` and two of `md.quotes_latest` were broken: `fsync_after_insert` covers inserts, not merges. The Kafka-fed tables now also set `min_compressed_bytes_to_fsync_after_merge = 1`. No rows were lost: quotes per hour of that day are equal in ClickHouse and in silver.
 
 ## Consequences
 - `FINAL` costs CPU at read time; fine for 15 symbols and a 3-day TTL.
 - `md.quotes` is a plain `MergeTree` without deduplication, so it must not be replayed. It is used for display only; exact quotes are in Iceberg.
-- Trades the producer had sent but Redpanda had not flushed before the power loss cannot be recovered from Kafka. The Phase 5 backfill from `data.binance.vision` closes such gaps.
+- Trades the producer had sent but Redpanda had not flushed before the power loss cannot be recovered from Kafka. The backfill from `data.binance.vision` closes such gaps in Iceberg (ADR 0010); `md.trades` keeps them.

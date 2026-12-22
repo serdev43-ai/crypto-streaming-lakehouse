@@ -4,6 +4,21 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Phase 5 — replay, backfill, maintenance, data quality (2026-12-22)
+- `make replay`: re-reads trades from Kafka through the streaming code. Two runs over the same ten minutes left checksums of silver and gold unchanged.
+- `make backfill`, `make backfill-gaps`: Binance daily dumps → bronze → silver → gold, sha256-checked, with a manifest that makes a second run skip (ADR 0010).
+- `make reconcile`: gold 1m candles against the official klines, exactly. 2026-12-21: 7 346 of 21 600 minutes equal before the backfill, 21 600 of 21 600 after.
+- `make dq`: ten checks, results in `gold.dq_results` and the Pushgateway.
+- `make maintain`: compaction, manifest rewrite, snapshot expiry, orphan listing. Bronze went from about 50 000 files per table to 5 and 8 (ADR 0011).
+- `batch` container with supercronic: checks every 15 minutes, maintenance and gold fix-up hourly, backfill and reconciliation at 05:00 UTC (ADR 0012).
+- `make demo-time-travel`, `make demo-partition-evolution` on a throw-away copy.
+- Fixed: the hourly snapshot expiry ran out of memory and stopped the streaming queries.
+- Fixed: a disk failure could leave empty checkpoint files and the driver would not start. It now repairs them, and restores a bronze batch's offsets from the table.
+- Fixed: ClickHouse merged parts are fsynced; `DROP TABLE … PURGE` works with the REST catalog.
+- Spark image: dependencies and code are in separate layers, so a rebuild adds about 0.5 MB instead of 1.3 GB.
+- Incident: the host disk filled up three times on 2026-12-22 and Docker's disk went read-only (`docs/evidence/incident_docker_disk_2026-12-22.txt`).
+- Known gaps: quotes lost during an outage cannot be backfilled; dump trades do not reach ClickHouse `md.trades`; no Trino.
+
 ### Phase 4 — gold and serving (2026-12-22)
 - Gold tables `ohlcv_1m`, `ohlcv_5m`, `spread_1m`, `anomalies_1m`: each micro-batch recomputes the windows it touched from silver and MERGEs them; no state store (ADR 0008). Final windows, late revisions counted in `gold_final_window_revisions_total`.
 - `make reaggregate`: the same functions for a time range.

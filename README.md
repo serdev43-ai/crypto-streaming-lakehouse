@@ -15,8 +15,8 @@ A real-time market-data lakehouse: live Binance spot trades and best bid/ask quo
 | 2 | Redpanda + Schema Registry, resilient async producer | done |
 | 3 | Object store + Iceberg REST catalog, Spark bronze/silver | done |
 | 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | done |
-| 5 | Replay, historical backfill, maintenance, DQ, scheduling | next |
-| 6 | Prometheus + Grafana dashboards, alerts | — |
+| 5 | Replay, historical backfill, maintenance, DQ, scheduling | done |
+| 6 | Prometheus + Grafana dashboards, alerts | next |
 | 7 | Failure drills, runbooks, Terraform AWS path | — |
 | 8 | (optional) kind + Helm | — |
 | 9 | Final docs, demo GIF, v1.0.0 | — |
@@ -49,7 +49,6 @@ flowchart LR
   G -->|idempotent upsert| CH
   CH --> GF["Grafana"]
   PR["Prometheus"] --> GF
-  G --> TR["Trino (optional)"]
   BATCH["batch: replay · backfill · maintenance · DQ · reconcile"] --> S
   BATCH --> G
 ```
@@ -74,7 +73,7 @@ make test-int      # producer → Redpanda → consume back, schema compatibilit
 make down
 ```
 
-The same `make up` starts the lakehouse (Phase 3): Garage (S3), Lakekeeper (Iceberg REST catalog) ClickHouse, and one Spark driver with six streaming queries (Kafka → bronze → silver → gold, for trades and quotes).
+The same `make up` starts the lakehouse (Phase 3): Garage (S3), Lakekeeper (Iceberg REST catalog), ClickHouse, and one Spark driver with six streaming queries (Kafka → bronze → silver → gold, for trades and quotes).
 
 ```bash
 make test-spark    # Spark tests in the Spark image (no Java on the host)
@@ -95,7 +94,30 @@ make reaggregate FROM=2026-12-21T06:00 TO=2026-12-21T08:00   # rebuild gold for 
 make ch-replay SINCE=2026-12-21T15:50                        # re-read trades from Kafka into ClickHouse
 ```
 
-> **Disk.** The Spark image is 1.8 GB and the test image 2.0 GB. Docker Desktop's disk file grows with every rebuild and only slowly gives space back. On this laptop the host disk filled up twice during Phase 3 and Docker's VM stopped with `I/O error` (it needs a Docker Desktop restart). Keep at least 15 GB free before `make up` or `make test-spark`.
+The batch side (Phase 5) runs in one-off containers, or on a schedule with `make up-batch` ([crontab](orchestration/crontab)):
+
+```bash
+make replay FROM=2026-12-22T09:05 TO=2026-12-22T09:15   # Kafka → silver → gold again; prints checksums before and after
+make backfill SYMBOLS=btcusdt,ethusdt START=2026-12-21 END=2026-12-21   # Binance daily dumps, sha256-checked
+make backfill-gaps DATE=2026-12-21   # the same for every symbol with missing trade ids
+make reconcile DATE=2026-12-21       # gold candles vs the official ones, exact
+make dq                              # ten data-quality checks, exit 1 on FAIL
+make maintain                        # compact small files, expire snapshots
+make demo-time-travel demo-partition-evolution   # Iceberg demos on a throw-away copy
+```
+
+> **Disk.** The Spark image is 1.85 GB and the test image 2.05 GB; a code change adds about 0.5 MB. Docker Desktop's disk file grows with use and only slowly gives space back. When the host disk fills up, Docker's VM stops with `I/O error` and its disk turns read-only until Docker Desktop is restarted. This happened several times on this laptop ([19 Dec](docs/evidence/incident_disk_full_2026-12-19.txt), [22 Dec](docs/evidence/incident_docker_disk_2026-12-22.txt)). Keep at least 15 GB free.
+
+## Does it agree with Binance?
+
+Gold 1-minute candles for 2026-12-21 against Binance's official klines: open, high, low, close, volume and trade count, compared exactly (`make reconcile`). The laptop was asleep or off for most of that day.
+
+| | Minutes equal | Trades |
+|---|---|---|
+| Live stream only ([report](docs/evidence/reconciliation_2026-12-21_before.md)) | 7 346 of 21 600 | 2 819 778 of 7 362 415 |
+| After `make backfill-gaps` ([report](docs/evidence/reconciliation_2026-12-21.md)) | **21 600 of 21 600** | **7 362 415 of 7 362 415** |
+
+Before the backfill every differing minute was explained by missing trade ids; no minute with complete data differed.
 
 | URL | What |
 |---|---|
@@ -106,6 +128,7 @@ make ch-replay SINCE=2026-12-21T15:50                        # re-read trades fr
 | http://localhost:3900 | Garage S3 API (dev key in `.env.example`) |
 | http://localhost:4040, http://localhost:8001/metrics | Spark UI, streaming query metrics |
 | http://localhost:8123 | ClickHouse HTTP (user and password in `.env.example`) |
+| http://localhost:9091 | Pushgateway: results of the last data-quality run |
 
 Offline (Binance unreachable): set `PRODUCER_SOURCE=replay` in `.env` to feed the recorded capture through the same pipeline.
 
@@ -128,18 +151,21 @@ The Docker VM on the development laptop has 7.65 GiB (measured with `docker info
 
 | Service | Profile | mem_limit | Measured (`docker stats`, live traffic) |
 |---|---|---|---|
-| redpanda | lite | 1536 MiB | 446.1 MiB |
-| redpanda-console | lite | 256 MiB | 30.9 MiB |
-| producer | lite | 256 MiB | 23.1 MiB |
-| garage | lite | 128 MiB | 90.7 MiB |
-| catalog-db (Postgres) | lite | 512 MiB | 90.9 MiB (OOM-killed at 256 MiB with ~4 900 snapshots per table) |
-| lakekeeper | lite | 512 MiB | 73.9 MiB (OOM-killed once at 256 MiB) |
-| clickhouse | lite | 1024 MiB | 263.2 MiB |
+| redpanda | lite | 1536 MiB | 508.6 MiB |
+| redpanda-console | lite | 256 MiB | 31.3 MiB |
+| producer | lite | 256 MiB | 20.5 MiB |
+| garage | lite | 128 MiB | 33.1 MiB (117.6 MiB right after writes) |
+| catalog-db (Postgres) | lite | 512 MiB | 117.2 MiB (OOM-killed at 256 MiB with ~4 900 snapshots per table) |
+| lakekeeper | lite | 512 MiB | 109.9 MiB (OOM-killed once at 256 MiB) |
+| clickhouse | lite | 1024 MiB | 287.3 MiB |
 | spark-streaming | lite | 2560 MiB | 2.15 GiB (driver heap 1400m + JVM off-heap + Python) |
 | topics-init, schemas-init, catalog-init, lakekeeper-migrate | lite (one-shot) | 128 MiB each | exit after setup |
-| **lite total** | | **6784 MiB** | **≈ 3.1 GiB** |
+| **lite total** | | **6784 MiB** | **≈ 3.2 GiB** |
+| batch | orchestration | 1792 MiB | 16.6 MiB idle, 1.24 GiB while a check runs |
+| pushgateway | orchestration | 64 MiB | 12.4 MiB |
+| **with orchestration** | | **8640 MiB** | **≈ 3.3 GiB idle, 4.5 GiB during a job** |
 
-Raw output: [Phase 2](docs/evidence/docker_stats_phase2_2026-12-18.txt), [Phase 3](docs/evidence/docker_stats_phase3_2026-12-20.txt), [Phase 4](docs/evidence/phase4_live_2026-12-22.txt). `make sql`, `make lakehouse-trim`, `make reaggregate` and `make verify-*` each start a second Spark driver (768m heap, about 1 GiB resident) next to the streaming one.
+Raw output: [Phase 2](docs/evidence/docker_stats_phase2_2026-12-18.txt), [Phase 3](docs/evidence/docker_stats_phase3_2026-12-20.txt), [Phase 4](docs/evidence/phase4_live_2026-12-22.txt), [Phase 5](docs/evidence/phase5_batch_2026-12-22.txt) (the values above, 14:20:17 UTC). The limits add up to more than the VM has; jobs run one at a time, so the measured sum is what counts. `make sql`, `make lakehouse-trim`, `make reaggregate` and `make verify-*` each start a second Spark driver (768m heap, about 1 GiB resident) next to the streaming one.
 
 The Docker VM is shared with other projects' containers, which have no memory limits. On 2026-12-19 a global OOM in the VM killed the Spark JVM during the backlog catch-up while a `make sql` driver was running. The container restarted and resumed from its checkpoints with no duplicates. The same happened on 2026-12-21 with ClickHouse added. The stack fits in this VM only while other projects' heavy containers are stopped.
 
@@ -149,6 +175,7 @@ The Docker VM is shared with other projects' containers, which have no memory li
 |---|---|
 | `src/csl/` | Python package: `common`, `producer`, `streaming`, `batch`, `quality`, `serving` |
 | `sql/` | Iceberg DDL and ClickHouse DDL |
+| `orchestration/` | batch schedule (supercronic) and its job runner |
 | `scripts/` | tools: `record_ws_sample.py`, `ch_replay.sh` |
 | `tests/` | `unit`, `integration`, `fixtures` (real recorded Binance data) |
 | `docs/` | [project brief](docs/PROJECT_BRIEF.md), [data sources](docs/data_sources.md), [ADRs](docs/adr/) |

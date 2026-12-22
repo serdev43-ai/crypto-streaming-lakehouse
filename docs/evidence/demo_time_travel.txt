@@ -1,0 +1,75 @@
+
+-- The table as loaded
+SELECT count(*) AS rows, sum(price * qty) AS notional, max(price) AS max_price FROM demo.trades_time_travel;
++-----+--------------+--------------+
+|rows |notional      |max_price     |
++-----+--------------+--------------+
+|20000|2226087.655401|45392.33000000|
++-----+--------------+--------------+
+
+
+-- A bad write: someone multiplies half the prices by 100
+UPDATE demo.trades_time_travel SET price = price * 100 WHERE trade_id % 2 = 0;
+
+-- The damage is visible now
+SELECT count(*) AS rows, sum(price * qty) AS notional, max(price) AS max_price FROM demo.trades_time_travel;
++-----+----------------+----------------+
+|rows |notional        |max_price       |
++-----+----------------+----------------+
+|20000|113835758.581482|4539233.00000000|
++-----+----------------+----------------+
+
+
+-- Every commit is a snapshot
+SELECT snapshot_id, committed_at, operation FROM demo.trades_time_travel.snapshots ORDER BY 2;
++-------------------+-----------------------+---------+
+|snapshot_id        |committed_at           |operation|
++-------------------+-----------------------+---------+
+|3984759255092024263|2026-12-22 14:11:56.416|append   |
+|5973834967050307862|2026-12-22 14:11:57.369|overwrite|
++-------------------+-----------------------+---------+
+
+
+-- The old version is still readable by id
+SELECT count(*) AS rows, sum(price * qty) AS notional, max(price) AS max_price FROM demo.trades_time_travel VERSION AS OF 3984759255092024263;
++-----+--------------+--------------+
+|rows |notional      |max_price     |
++-----+--------------+--------------+
+|20000|2226087.655401|45392.33000000|
++-----+--------------+--------------+
+
+
+-- ... and by time
+SELECT count(*) AS rows, sum(price * qty) AS notional, max(price) AS max_price FROM demo.trades_time_travel TIMESTAMP AS OF '2026-12-22 14:11:56.416000';
++-----+--------------+--------------+
+|rows |notional      |max_price     |
++-----+--------------+--------------+
+|20000|2226087.655401|45392.33000000|
++-----+--------------+--------------+
+
+
+-- How many rows did the bad write change?
+SELECT count(*) AS changed FROM demo.trades_time_travel n JOIN demo.trades_time_travel VERSION AS OF 3984759255092024263 o ON o.symbol = n.symbol AND o.trade_id = n.trade_id WHERE o.price <> n.price;
++-------+
+|changed|
++-------+
+|9998   |
++-------+
+
+
+-- Undo: point the table back at the good snapshot. No data is rewritten
+CALL lake.system.rollback_to_snapshot('demo.trades_time_travel', 3984759255092024263);
++--------------------+-------------------+
+|previous_snapshot_id|current_snapshot_id|
++--------------------+-------------------+
+|5973834967050307862 |3984759255092024263|
++--------------------+-------------------+
+
+
+-- Repaired
+SELECT count(*) AS rows, sum(price * qty) AS notional, max(price) AS max_price FROM demo.trades_time_travel;
++-----+--------------+--------------+
+|rows |notional      |max_price     |
++-----+--------------+--------------+
+|20000|2226087.655401|45392.33000000|
++-----+--------------+--------------+

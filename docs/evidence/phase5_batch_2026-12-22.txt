@@ -1,0 +1,90 @@
+Scheduled run of the batch container, 2026-12-22 14:20 UTC, and docker stats while it ran.
+
+$ docker logs csl-batch-1
+job=dq step="python -m csl.quality.dq" status=started at=2026-12-22T14:20:00Z
+status check                               observed  threshold  detail
+PASS   freshness_market_s                    10.405        120  2026-12-22 14:19:49.595
+PASS   freshness_slowest_symbol_s            38.306        300  15 symbols, slowest ADAUSDT
+PASS   duplicates_silver_trades                   0          0
+PASS   duplicates_silver_quotes                   0          0
+PASS   duplicates_gold_ohlcv_1m                   0          0
+FAIL   trade_id_gap_ratio                     0.048      0.001  8710 of 181412 ids missing
+PASS   invalid_trades                             0          0  172702 rows
+PASS   invalid_quotes                             0          0  731973 rows
+PASS   volume_gold_vs_silver                      0          0  15 symbols
+PASS   undecodable_ratio                          0      0.001  172701 records
+9/10 checks passed
+job=dq step="python -m csl.quality.dq" exit=1 seconds=23
+time="2026-12-22T14:20:23Z" level=error msg="error running command: exit status 1" iteration=0 job.command="/app/orchestration/run_job.sh dq" job.position=0 job.schedule="5,20,35,50 * * * *"
+
+The FAIL is real: Docker was restarted, no trades 13:26:02-13:27:39 (8 710 ids, one hole per symbol).
+The check then compared only ids inside the hour. It now counts from the last id before the hour and
+reported the whole outage at 14:23: 613334 of 786036 ids missing.
+
+$ docker stats --no-stream   (six samples, 14:20:00-14:20:43)
+== 14:20:00
+csl-batch-1 311.1MiB / 1.75GiB 170.25%
+csl-catalog-db-1 119.9MiB / 512MiB 17.78%
+csl-clickhouse-1 324.4MiB / 1GiB 12.54%
+csl-garage-1 107.6MiB / 128MiB 24.39%
+csl-lakekeeper-1 127.4MiB / 512MiB 15.26%
+csl-producer-1 28.76MiB / 256MiB 6.96%
+csl-pushgateway-1 12.18MiB / 64MiB 0.00%
+csl-redpanda-1 544MiB / 1.5GiB 2.44%
+csl-redpanda-console-1 48.23MiB / 256MiB 0.00%
+csl-spark-streaming-1 2.148GiB / 2.5GiB 99.77%
+== 14:20:09
+csl-batch-1 909.1MiB / 1.75GiB 242.45%
+csl-catalog-db-1 121.2MiB / 512MiB 23.58%
+csl-clickhouse-1 339.1MiB / 1GiB 4.71%
+csl-garage-1 115.8MiB / 128MiB 52.05%
+csl-lakekeeper-1 120.8MiB / 512MiB 27.52%
+csl-producer-1 17.05MiB / 256MiB 10.59%
+csl-pushgateway-1 12.77MiB / 64MiB 0.33%
+csl-redpanda-1 539.9MiB / 1.5GiB 7.77%
+csl-redpanda-console-1 48.1MiB / 256MiB 0.00%
+csl-spark-streaming-1 2.147GiB / 2.5GiB 108.55%
+== 14:20:17
+csl-batch-1 1.236GiB / 1.75GiB 226.58%
+csl-catalog-db-1 117.2MiB / 512MiB 16.50%
+csl-clickhouse-1 287.3MiB / 1GiB 6.56%
+csl-garage-1 33.09MiB / 128MiB 34.92%
+csl-lakekeeper-1 109.9MiB / 512MiB 16.97%
+csl-producer-1 20.51MiB / 256MiB 13.46%
+csl-pushgateway-1 12.37MiB / 64MiB 0.00%
+csl-redpanda-1 508.6MiB / 1.5GiB 5.03%
+csl-redpanda-console-1 31.32MiB / 256MiB 0.00%
+csl-spark-streaming-1 2.149GiB / 2.5GiB 1.55%
+== 14:20:25
+csl-batch-1 16.55MiB / 1.75GiB 0.00%
+csl-catalog-db-1 117.5MiB / 512MiB 1.37%
+csl-clickhouse-1 287.4MiB / 1GiB 8.73%
+csl-garage-1 60.99MiB / 128MiB 30.23%
+csl-lakekeeper-1 105MiB / 512MiB 0.10%
+csl-producer-1 22.13MiB / 256MiB 9.72%
+csl-pushgateway-1 19.27MiB / 64MiB 0.00%
+csl-redpanda-1 514.2MiB / 1.5GiB 2.72%
+csl-redpanda-console-1 31.32MiB / 256MiB 0.00%
+csl-spark-streaming-1 2.149GiB / 2.5GiB 0.97%
+== 14:20:34
+csl-batch-1 16.55MiB / 1.75GiB 0.00%
+csl-catalog-db-1 117.7MiB / 512MiB 0.10%
+csl-clickhouse-1 289.7MiB / 1GiB 9.32%
+csl-garage-1 116.4MiB / 128MiB 5.43%
+csl-lakekeeper-1 123.1MiB / 512MiB 2.44%
+csl-producer-1 22.17MiB / 256MiB 9.38%
+csl-pushgateway-1 19.27MiB / 64MiB 0.00%
+csl-redpanda-1 514.6MiB / 1.5GiB 6.12%
+csl-redpanda-console-1 31.32MiB / 256MiB 0.00%
+csl-spark-streaming-1 2.15GiB / 2.5GiB 3.02%
+== 14:20:43
+csl-batch-1 16.55MiB / 1.75GiB 0.00%
+csl-catalog-db-1 117.7MiB / 512MiB 0.05%
+csl-clickhouse-1 289.4MiB / 1GiB 3.69%
+csl-garage-1 117.6MiB / 128MiB 0.11%
+csl-lakekeeper-1 103.9MiB / 512MiB 0.05%
+csl-producer-1 22.18MiB / 256MiB 5.10%
+csl-pushgateway-1 19.27MiB / 64MiB 0.00%
+csl-redpanda-1 514.7MiB / 1.5GiB 1.98%
+csl-redpanda-console-1 31.32MiB / 256MiB 0.00%
+csl-spark-streaming-1 2.15GiB / 2.5GiB 0.23%
