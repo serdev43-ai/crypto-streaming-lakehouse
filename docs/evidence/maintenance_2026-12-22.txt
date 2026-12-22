@@ -1,0 +1,27 @@
+First compaction, streaming driver stopped, driver heap 1400m, with the orphan listing.
+Started 2026-12-22T10:40:19Z, finished 10:49:34Z (9:15).
+
+iceberg maintenance 2026-12-22 10:40 UTC
+table                    files before    avg KB  files after    avg KB
+bronze.trades_raw              49,788       8.0            5  18,113.0
+bronze.quotes_raw              50,159      15.2            8  57,745.5
+silver.trades                   9,915      15.8            4  24,113.8
+silver.trades_rejected              0       0.0            0       0.0
+silver.quotes                   9,883      43.3            5  69,808.7
+silver.quotes_rejected              0       0.0            0       0.0
+gold.ohlcv_1m                       5      74.9            5      74.9
+gold.ohlcv_5m                       4      27.7            4      27.7
+gold.spread_1m                      5      32.1            5      32.1
+gold.anomalies_1m                 275       5.3          106       6.3
+orphan files older than 3 days, bronze.trades_raw: 0 found (dry run)
+orphan files older than 3 days, bronze.quotes_raw: 0 found (dry run)
+orphan files older than 3 days, silver.trades: 0 found (dry run)
+orphan files older than 3 days, silver.trades_rejected: 0 found (dry run)
+orphan files older than 3 days, silver.quotes: 0 found (dry run)
+orphan files older than 3 days, silver.quotes_rejected: 0 found (dry run)
+orphan files older than 3 days, gold.ohlcv_1m: 0 found (dry run)
+orphan files older than 3 days, gold.ohlcv_5m: 0 found (dry run)
+orphan files older than 3 days, gold.spread_1m: 0 found (dry run)
+orphan files older than 3 days, gold.anomalies_1m: 0 found (dry run)
+Size:            3.3 GB (3.0 GiB)
+Objects:         136823
