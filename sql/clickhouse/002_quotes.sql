@@ -44,7 +44,8 @@ ENGINE = MergeTree
 PARTITION BY toYYYYMMDD(ingest_ts)
 ORDER BY (symbol, ingest_ts, update_id)
 TTL toDateTime(ingest_ts) + INTERVAL 1 DAY
-SETTINGS fsync_after_insert = 1, fsync_part_directory = 1;  -- same reason as md.trades
+SETTINGS fsync_after_insert = 1, fsync_part_directory = 1,
+         min_compressed_bytes_to_fsync_after_merge = 1;  -- same reason as md.trades
 
 -- Latest quote per symbol; ReplacingMergeTree keeps the newest ingest_ts after merges, and
 -- readers use FINAL (15 rows).

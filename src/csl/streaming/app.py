@@ -19,10 +19,10 @@ from typing import TYPE_CHECKING
 from confluent_kafka.schema_registry import SchemaRegistryClient
 from prometheus_client import start_http_server
 
-from csl.batch.lakehouse_trim import expire_statements
+from csl.batch.lakehouse_trim import expire_snapshots
 from csl.common.config import Settings, get_settings
 from csl.common.logging import configure_logging, get_logger
-from csl.streaming import bronze, ddl, gold, metrics, silver
+from csl.streaming import bronze, checkpoints, ddl, gold, metrics, silver
 from csl.streaming.avro import registered_schemas
 from csl.streaming.session import build_session
 
@@ -56,15 +56,28 @@ def make_serving_sink(settings: Settings) -> gold.Sink | None:
     return ClickHouseSink(settings).insert_rows
 
 
-def expire_snapshots(spark: SparkSession, catalog: str) -> None:
-    """Runs on the main thread between query health checks; the queries keep running in their
-    own threads. Failures are logged, not fatal: a conflicting commit just means next hour."""
-    for stmt in expire_statements(catalog, datetime.now(UTC)):
-        try:
-            spark.sql(stmt).collect()
-        except Exception as exc:  # maintenance must not stop ingestion
-            log.warning("expire_snapshots_failed", statement=stmt, error=str(exc)[:500])
-    log.info("snapshots_expired", catalog=catalog)
+def expire(spark: SparkSession, settings: Settings) -> None:
+    expire_snapshots(
+        spark, settings.iceberg_catalog, datetime.now(UTC), settings.spark_checkpoint_dir
+    )
+
+
+def last_epoch(spark: SparkSession, table: str) -> int | None:
+    """Highest micro-batch id the Iceberg streaming sink has committed to this table."""
+    row = spark.sql(
+        "SELECT max(CAST(summary['spark.sql.streaming.epochId'] AS BIGINT)) AS e "
+        f"FROM {table}.snapshots"
+    ).first()
+    return None if row is None or row["e"] is None else int(row["e"])
+
+
+def repair_checkpoints(spark: SparkSession, settings: Settings) -> None:
+    """Before the queries start: undo what a power loss does to the newest offset files."""
+    cat, root = settings.iceberg_catalog, settings.spark_checkpoint_dir
+    for query, table in (("bronze_trades", "trades_raw"), ("bronze_quotes", "quotes_raw")):
+        checkpoints.repair_torn_offsets(root, query, last_epoch(spark, f"{cat}.bronze.{table}"))
+    for query in checkpoints.READERS.values():
+        checkpoints.repair_torn_offsets(root, query)
 
 
 def run(settings: Settings) -> int:
@@ -81,9 +94,10 @@ def run(settings: Settings) -> int:
     spark = build_session(settings, "csl-streaming")
     spark.streams.addListener(metrics.make_listener())
     ddl.apply(spark)
+    repair_checkpoints(spark, settings)
     if settings.snapshot_expire_interval_s:
         # Before the queries start: after downtime there may be thousands of snapshots.
-        expire_snapshots(spark, settings.iceberg_catalog)
+        expire(spark, settings)
     next_expiry = time.monotonic() + settings.snapshot_expire_interval_s
 
     registry = SchemaRegistryClient({"url": settings.schema_registry_url})
@@ -136,8 +150,9 @@ def run(settings: Settings) -> int:
                     log.error("query_failed", query=q.name, error=str(q.exception()))
                 exit_code = 1
                 break
+            # On this thread; the queries keep running in their own.
             if settings.snapshot_expire_interval_s and time.monotonic() >= next_expiry:
-                expire_snapshots(spark, settings.iceberg_catalog)
+                expire(spark, settings)
                 next_expiry = time.monotonic() + settings.snapshot_expire_interval_s
     finally:
         for q in queries:

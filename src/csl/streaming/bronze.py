@@ -72,7 +72,10 @@ def start(spark: SparkSession, settings: Settings, spec: BronzeSpec) -> Streamin
     columns = spark.table(spec.table).columns
     frame = decode_kafka_frame(kafka_stream(spark, settings, spec.topic), spec.schemas, columns)
     return (
-        frame.writeStream.format("iceberg")
+        # One file per commit and day instead of one per Kafka partition: a 10 s batch is well
+        # under 1 MB, and 49 000 files of ~8 KB per table broke snapshot expiry (ADR 0011).
+        frame.coalesce(1)
+        .writeStream.format("iceberg")
         .queryName(spec.name)
         .outputMode("append")
         .trigger(processingTime=f"{settings.spark_trigger_seconds} seconds")

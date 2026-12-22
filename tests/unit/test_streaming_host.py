@@ -43,6 +43,10 @@ def test_repo_ddl_creates_every_table_idempotently() -> None:
         "gold.ohlcv_5m",
         "gold.spread_1m",
         "gold.anomalies_1m",
+        "bronze.trades_dump",
+        "bronze._backfill_manifest",
+        "gold.reconciliation_daily",
+        "gold.dq_results",
     ]
     creates = [s for s in stmts if s.startswith("CREATE")]
     assert all("IF NOT EXISTS" in s for s in creates)

@@ -103,6 +103,10 @@ class Settings(BaseSettings):
     anomaly_z: float = Field(default=3.0, gt=0)
     anomaly_volume_x: float = Field(default=5.0, gt=1)
 
+    # --- Batch side ---
+    dump_cache_dir: str = "data/dump-cache"  # zips being loaded; deleted once in bronze
+    pushgateway_url: str = ""  # e.g. pushgateway:9091; empty = DQ results go to Iceberg only
+
     # --- ClickHouse ---
     clickhouse_host: str = "localhost"
     clickhouse_http_port: int = 8123

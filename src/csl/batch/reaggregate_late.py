@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -66,15 +66,19 @@ def reaggregate(
     end: datetime,
     sink: gold.Sink | None = None,
     now: datetime | None = None,
+    symbols: Sequence[str] | None = None,
+    quotes: bool = True,
 ) -> dict[str, int]:
-    """Recompute ohlcv_1m, ohlcv_5m and spread_1m for windows starting in [start, end)."""
+    """Recompute ohlcv_1m, ohlcv_5m and spread_1m for windows starting in [start, end).
+
+    A trade backfill passes its `symbols` and quotes=False: nothing else can have changed."""
     from pyspark.sql import functions as F  # noqa: PLC0415
 
     tables = gold.GoldTables.for_catalog(settings.iceberg_catalog)
     updated_at = now or datetime.now(UTC)
     late = settings.late_threshold_s
     trade_wm = _watermark(spark, tables.silver_trades, "trade_time", late)
-    quote_wm = _watermark(spark, tables.silver_quotes, "ingest_ts", late)
+    quote_wm = _watermark(spark, tables.silver_quotes, "ingest_ts", late) if quotes else None
     totals = {"windows_1m": 0, "windows_5m": 0, "spread_1m": 0, "revisions": 0}
 
     def ts(us: int) -> Column:
@@ -82,12 +86,14 @@ def reaggregate(
 
     for lo, hi in chunks(start, end):
         if trade_wm is not None:
-            keys = (
-                spark.table(tables.silver_trades)
-                .where(F.col("trade_time").between(ts(lo), ts(hi)))
-                .select("symbol", gold.window_start("trade_time", 60).alias("window_start"))
-                .distinct()
+            touched = spark.table(tables.silver_trades).where(
+                F.col("trade_time").between(ts(lo), ts(hi))
             )
+            if symbols is not None:
+                touched = touched.where(F.col("symbol").isin([s.upper() for s in symbols]))
+            keys = touched.select(
+                "symbol", gold.window_start("trade_time", 60).alias("window_start")
+            ).distinct()
             one, five = gold.recompute_trades(spark, tables, keys, lo, hi, trade_wm, updated_at)
             r1 = gold.merge_windows(spark, one, tables.ohlcv_1m, gold.OHLCV_VALUES, lo, hi)
             lo5, hi5 = gold.floor_us(lo, 300), gold.floor_us(hi, 300)
