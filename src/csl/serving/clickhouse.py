@@ -39,6 +39,9 @@ class ClickHouseSink:
             username=s.clickhouse_user,
             password=s.clickhouse_password,
             database=DATABASE,
+            # gold_trades and gold_quotes insert from two threads through this one client. With a
+            # session id ClickHouse rejects the second insert, and that stops the driver.
+            autogenerate_session_id=False,
         )
 
     def insert_rows(self, table: str, rows: list[dict[str, Any]]) -> None:

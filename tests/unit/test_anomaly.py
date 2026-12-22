@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import math
+import sys
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -142,3 +144,13 @@ def test_clickhouse_sink_inserts_rows_in_column_order(monkeypatch: pytest.Monkey
     sink.insert_rows("ohlcv_1m", rows[:1])
     assert connects == [1]  # connected once, reused
     assert client.calls[0] == ("ohlcv_1m", [["BTCUSDT", 1], ["ETHUSDT", 2]], ["symbol", "close"])
+
+
+def test_clickhouse_client_has_no_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two gold queries share the client; within one session ClickHouse rejects parallel inserts."""
+    seen: dict[str, Any] = {}
+    fake = SimpleNamespace(get_client=lambda **kw: seen.update(kw) or FakeClient())
+    monkeypatch.setitem(sys.modules, "clickhouse_connect", fake)
+    sink = ClickHouseSink(Settings(_env_file=None))  # type: ignore[call-arg]
+    sink.insert_rows("ohlcv_1m", [{"symbol": "BTCUSDT"}])
+    assert seen["autogenerate_session_id"] is False
