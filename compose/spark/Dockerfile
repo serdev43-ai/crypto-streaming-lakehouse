@@ -9,9 +9,10 @@ FROM python:3.12.16-slim-trixie AS builder
 RUN pip install --no-cache-dir uv==0.14.0
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-default-groups --group spark --no-install-project
+# No README.md above: an edit to it would rebuild the whole layer.
 # The project itself is NOT installed into the venv: it is copied as a separate small layer at the
 # end. With it inside, every code change made a new 1.1 GB venv layer plus 0.24 GB of jars, and
 # four rebuilds in an hour filled the disk of the laptop (2026-12-22).
@@ -76,7 +77,7 @@ CMD ["python", "-m", "csl.streaming.app"]
 # Test image: deps + dev tools, used by `make test-spark` and CI (no Java on the host).
 FROM deps AS test
 COPY --from=builder /usr/local/bin/uv /usr/local/bin/uv
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     UV_PROJECT_ENVIRONMENT=/app/.venv UV_LINK_MODE=copy \
     uv sync --locked --no-default-groups --group spark --group dev --inexact --no-install-project
