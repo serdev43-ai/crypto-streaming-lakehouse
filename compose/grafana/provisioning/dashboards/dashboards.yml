@@ -1,0 +1,10 @@
+# The JSON in the repo is the source; changes made in the UI cannot be saved over it.
+apiVersion: 1
+providers:
+  - name: csl
+    folder: Crypto lakehouse
+    type: file
+    allowUiUpdates: false
+    updateIntervalSeconds: 10
+    options:
+      path: /etc/grafana/dashboards

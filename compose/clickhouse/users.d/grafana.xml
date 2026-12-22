@@ -1,0 +1,25 @@
+<!-- Reader for the Grafana data source. The limits protect ingestion: a dashboard query that is too
+     heavy fails instead of taking the 768 MiB the Kafka consumers share. -->
+<clickhouse>
+    <profiles>
+        <grafana>
+            <!-- 2 = read-only, but the plugin may still set per-query options such as
+                 max_execution_time. -->
+            <readonly>2</readonly>
+            <max_memory_usage>268435456</max_memory_usage>
+            <max_execution_time>10</max_execution_time>
+            <max_threads>2</max_threads>
+        </grafana>
+    </profiles>
+    <users>
+        <grafana>
+            <password from_env="CLICKHOUSE_GRAFANA_PASSWORD"/>
+            <networks><ip>::/0</ip></networks>
+            <profile>grafana</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT SELECT ON md.*</query>
+            </grants>
+        </grafana>
+    </users>
+</clickhouse>

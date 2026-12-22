@@ -1,0 +1,24 @@
+# Fixed uids: the dashboards refer to them, so a fresh volume gives the same links.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s   # = scrape_interval; $__rate_interval is derived from it
+      httpMethod: POST
+
+  - name: ClickHouse
+    uid: clickhouse
+    type: grafana-clickhouse-datasource
+    jsonData:
+      host: clickhouse
+      port: 8123
+      protocol: http
+      username: grafana   # read-only, limited (compose/clickhouse/users.d/grafana.xml)
+      defaultDatabase: md
+    secureJsonData:
+      password: $CLICKHOUSE_GRAFANA_PASSWORD
