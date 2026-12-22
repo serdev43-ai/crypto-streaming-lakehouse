@@ -223,7 +223,7 @@ def merge_with_retry(
     """The stream and the batch jobs both MERGE into gold, and a MERGE rewrites whole files, so
     Iceberg rejects the later commit even if the rows differ. A rejected commit wrote nothing;
     running the statement again plans against the new snapshot. Without the retry a scheduled
-    re-aggregation could stop the streaming driver."""
+    re-aggregation could stop the streaming driver. Maintenance uses it for the same reason."""
     for attempt in range(1, attempts + 1):
         try:
             spark.sql(statement)
@@ -231,7 +231,7 @@ def merge_with_retry(
         except Exception as exc:
             if attempt == attempts or not is_commit_conflict(exc):
                 raise
-            log.warning("gold_merge_conflict", attempt=attempt, error=str(exc)[:200])
+            log.warning("commit_conflict_retry", attempt=attempt, error=str(exc)[:200])
             time.sleep(pause_s * attempt)
 
 

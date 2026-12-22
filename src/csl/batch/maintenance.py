@@ -33,6 +33,7 @@ from csl.batch.lakehouse_trim import (
 )
 from csl.common.config import get_settings
 from csl.common.logging import configure_logging, get_logger
+from csl.streaming.gold import merge_with_retry
 
 if TYPE_CHECKING:
     from pyspark.sql import SparkSession
@@ -103,7 +104,9 @@ def file_stats(spark: SparkSession, table: str) -> FileStats:
 def compact(spark: SparkSession, catalog: str, table: str, now: datetime) -> None:
     result = spark.sql(rewrite_statement(catalog, table, now)).collect()
     log.info("rewrite_data_files", table=table, result=[r.asDict() for r in result])
-    spark.sql(f"CALL {catalog}.system.rewrite_manifests(table => '{table}')").collect()
+    # A streaming commit in between may merge the manifests this call wants to replace, and Iceberg
+    # then rejects it (seen 2026-12-22 16:10 on silver.trades). It wrote nothing, so run it again.
+    merge_with_retry(spark, f"CALL {catalog}.system.rewrite_manifests(table => '{table}')")
 
 
 def report(before: dict[str, FileStats], after: dict[str, FileStats]) -> str:
