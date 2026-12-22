@@ -208,7 +208,9 @@ def test_spread_minute_statistics(tables: SparkSession, settings: Settings) -> N
     )
     counts = process_quotes(batch, 0, settings, TABLES, now=NOW)
 
-    assert counts == {"windows_1m": 2, "closed": 0, "revisions": 0}
+    assert (counts["windows_1m"], counts["closed"], counts["revisions"]) == (2, 0, 0)
+    newest = datetime.fromtimestamp(counts["watermark_us"] / 1_000_000, UTC)
+    assert newest == at(95) - timedelta(seconds=settings.late_threshold_s)
     s = candle(tables, TABLES.spread_1m, "ETHUSDT", T0)
     assert (s.avg_spread_bps, s.min_spread_bps, s.max_spread_bps) == (
         Decimal("2.000000"),

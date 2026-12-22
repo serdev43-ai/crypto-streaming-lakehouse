@@ -67,22 +67,32 @@ def test_record_progress_updates_metrics() -> None:
             "inputRowsPerSecond": 12.0,
             "processedRowsPerSecond": 60.0,
             "batchDuration": 2000,
-            "eventTime": {"watermark": "2026-12-18T11:59:30.000Z"},
-            "stateOperators": [{"numRowsDroppedByWatermark": 3}],
-            "sources": [{"metrics": {"maxOffsetsBehindLatest": "42"}}],
+            "sources": [
+                {"endOffset": {"md.t": {"0": 120, "3": 7}}},
+                {"endOffset": {"version": 1, "snapshot_id": 5, "position": 0}},  # Iceberg source
+            ],
         }
     )
     assert _value("spark_query_input_rows_total", query="q_test") - before == 120
     assert _value("spark_query_processed_rows_per_second", query="q_test") == 60.0
-    assert _value("spark_query_kafka_offsets_behind_latest", query="q_test") == 42
-    assert _value("spark_query_rows_dropped_by_watermark_total", query="q_test") >= 3
+    offsets = {
+        (s.labels["topic"], s.labels["partition"]): s.value
+        for m in REGISTRY.collect()
+        if m.name == "spark_query_kafka_next_offset"
+        for s in m.samples
+    }
+    assert offsets == {("md.t", "0"): 120, ("md.t", "3"): 7}
     assert _value("spark_query_last_progress_timestamp_seconds", query="q_test") == 1797595202.0
-    assert _value("spark_query_watermark_timestamp_seconds", query="q_test") == 1797595170.0
 
 
 def test_record_progress_tolerates_sparse_progress() -> None:
     metrics.record_progress({"name": "q_sparse", "numInputRows": 0, "durationMs": {}})
     assert _value("spark_query_batches_total", query="q_sparse") == 1
+
+
+def test_an_idle_query_counts_as_alive() -> None:
+    metrics.record_idle("q_idle", "2026-12-18T12:00:00.000Z")
+    assert _value("spark_query_last_progress_timestamp_seconds", query="q_idle") == 1797595200.0
 
 
 def test_record_silver_counts_outcomes() -> None:

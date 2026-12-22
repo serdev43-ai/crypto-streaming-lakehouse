@@ -105,7 +105,7 @@ class Settings(BaseSettings):
 
     # --- Batch side ---
     dump_cache_dir: str = "data/dump-cache"  # zips being loaded; deleted once in bronze
-    pushgateway_url: str = ""  # e.g. pushgateway:9091; empty = DQ results go to Iceberg only
+    pushgateway_url: str = ""  # e.g. pushgateway:9091; empty = batch jobs push no metrics
 
     # --- ClickHouse ---
     clickhouse_host: str = "localhost"

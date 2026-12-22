@@ -561,6 +561,7 @@ def process_trades(
         "closed": r1.closed + r5.closed,
         "revisions": r1.revisions + r5.revisions,
         "anomalies": sum(1 for a in anomalies if a["is_anomaly"]),
+        "watermark_us": watermark,
     }
     log.info("gold_trades_batch", batch_id=batch_id, **counts)
     return counts
@@ -605,6 +606,7 @@ def process_quotes(
         "windows_1m": len(result.rows) - result.closed,
         "closed": result.closed,
         "revisions": result.revisions,
+        "watermark_us": watermark,
     }
     log.info("gold_quotes_batch", batch_id=batch_id, **counts)
     return counts

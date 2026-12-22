@@ -101,8 +101,16 @@ def test_record_gold_counts_windows_revisions_and_anomalies() -> None:
 
     before = value("gold_final_window_revisions_total", query="gold_test")
     metrics.record_gold(
-        "gold_test", {"windows_1m": 3, "windows_5m": 1, "revisions": 2, "anomalies": 1}
+        "gold_test",
+        {
+            "windows_1m": 3,
+            "windows_5m": 1,
+            "revisions": 2,
+            "anomalies": 1,
+            "watermark_us": 1_797_595_170_500_000,
+        },
     )
+    assert value("gold_watermark_timestamp_seconds", query="gold_test") == 1797595170.5
     assert value("gold_windows_written_total", query="gold_test", kind="1m") == 3
     assert value("gold_windows_written_total", query="gold_test", kind="5m") == 1
     assert value("gold_final_window_revisions_total", query="gold_test") == before + 2

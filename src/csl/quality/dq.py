@@ -18,6 +18,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from prometheus_client import CollectorRegistry, Gauge
+
+from csl.common import pushgateway
 from csl.common.config import Settings, get_settings
 from csl.common.logging import configure_logging, get_logger
 
@@ -215,9 +218,6 @@ def save(spark: SparkSession, target: str, run_at: datetime, results: Sequence[D
 
 
 def push(url: str, run_at: datetime, results: Sequence[DqResult]) -> None:
-    """Batch jobs are gone before Prometheus scrapes them, hence the Pushgateway."""
-    from prometheus_client import CollectorRegistry, Gauge, push_to_gateway  # noqa: PLC0415
-
     registry = CollectorRegistry()
     ok = Gauge("dq_check_ok", "1 = passed, 0 = failed", ["check"], registry=registry)
     observed = Gauge("dq_check_observed", "Observed value", ["check"], registry=registry)
@@ -229,7 +229,7 @@ def push(url: str, run_at: datetime, results: Sequence[DqResult]) -> None:
         if r.observed is not None:
             observed.labels(r.check.name).set(r.observed)
     ran.set(run_at.timestamp())
-    push_to_gateway(url, job="csl_dq", registry=registry, timeout=5)
+    pushgateway.push(url, "csl_dq", registry)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -245,11 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         save(spark, f"{settings.iceberg_catalog}.gold.dq_results", now, results)
     finally:
         spark.stop()
-    if settings.pushgateway_url:
-        try:
-            push(settings.pushgateway_url, now, results)
-        except OSError as exc:  # the results are already in Iceberg
-            log.warning("pushgateway_unreachable", error=str(exc))
+    push(settings.pushgateway_url, now, results)
     print(f"data quality {now:%Y-%m-%d %H:%M} UTC\n{table(results)}")
     return 0 if all(r.ok for r in results) else 1
 

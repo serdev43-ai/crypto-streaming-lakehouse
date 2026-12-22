@@ -14,7 +14,9 @@ step() {
   echo "job=$job step=\"$*\" status=started at=$(date -u +%FT%TZ)"
   "$@" || code=$?
   [ "$code" -eq 0 ] || failed=1
-  echo "job=$job step=\"$*\" exit=$code seconds=$((SECONDS - started))"
+  local seconds=$((SECONDS - started)) name="${3##*.}"   # python -m csl.batch.NAME
+  echo "job=$job step=\"$*\" exit=$code seconds=$seconds"
+  python -m csl.batch.job_metrics --job "$job" --step "$name" --exit-code "$code" --seconds "$seconds"
 }
 
 ago() { date -u -d "$1 ago" +%FT%H:%M; }

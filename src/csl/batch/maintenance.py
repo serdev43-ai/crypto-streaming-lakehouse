@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from prometheus_client import CollectorRegistry, Gauge
+
 from csl.batch.lakehouse_trim import (
     PARTITION_COLUMNS,
     SNAPSHOT_ONLY,
@@ -33,6 +35,7 @@ from csl.batch.lakehouse_trim import (
 )
 from csl.common.config import get_settings
 from csl.common.logging import configure_logging, get_logger
+from csl.common.pushgateway import push
 from csl.streaming.gold import merge_with_retry
 
 if TYPE_CHECKING:
@@ -101,6 +104,20 @@ def file_stats(spark: SparkSession, table: str) -> FileStats:
     return FileStats(int(rows[0]["files"] or 0), int(rows[0]["bytes"] or 0))
 
 
+def publish(spark: SparkSession, catalog: str, stats: dict[str, FileStats], url: str) -> None:
+    """Small files and snapshots are what stopped the driver and the catalog before (ADR 0011),
+    so their number is on the dashboard."""
+    registry = CollectorRegistry()
+    files = Gauge("iceberg_table_data_files", "Data files", ["table"], registry=registry)
+    size = Gauge("iceberg_table_bytes", "Size of the data files", ["table"], registry=registry)
+    snapshots = Gauge("iceberg_table_snapshots", "Snapshots kept", ["table"], registry=registry)
+    for table, s in stats.items():
+        files.labels(table).set(s.files)
+        size.labels(table).set(s.bytes)
+        snapshots.labels(table).set(spark.table(f"{catalog}.{table}.snapshots").count())
+    push(url, "csl_maintenance", registry)
+
+
 def compact(spark: SparkSession, catalog: str, table: str, now: datetime) -> None:
     result = spark.sql(rewrite_statement(catalog, table, now)).collect()
     log.info("rewrite_data_files", table=table, result=[r.asDict() for r in result])
@@ -124,6 +141,7 @@ def run(
     checkpoint_dir: str,
     tables: Sequence[str] = TABLES,
     now: datetime | None = None,
+    pushgateway_url: str = "",
 ) -> tuple[str, list[str]]:
     """Compact and expire. Returns the before/after report and the tables that failed."""
     now = now or datetime.now(UTC)
@@ -139,6 +157,8 @@ def run(
             failed.append(table)
     failed += [f"expire {t}" for t in expire_snapshots(spark, catalog, now, checkpoint_dir)]
     after = {t: file_stats(spark, f"{catalog}.{t}") for t in tables}
+    if pushgateway_url:
+        publish(spark, catalog, after, pushgateway_url)
     return report(before, after), failed
 
 
@@ -159,7 +179,13 @@ def main(argv: list[str] | None = None) -> int:
     now = datetime.now(UTC)
     try:
         text, failed = run(
-            spark, settings.iceberg_catalog, settings.spark_checkpoint_dir, args.tables, now
+            spark,
+            settings.iceberg_catalog,
+            settings.spark_checkpoint_dir,
+            args.tables,
+            now,
+            # A partial run would replace the whole group with only its tables.
+            settings.pushgateway_url if tuple(args.tables) == TABLES else "",
         )
         print(f"iceberg maintenance {now:%Y-%m-%d %H:%M} UTC\n{text}")
         if args.orphans or args.delete_orphans:
