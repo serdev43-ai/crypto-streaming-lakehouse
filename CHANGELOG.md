@@ -4,6 +4,16 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Phase 6 — observability (2026-12-22)
+- Prometheus 3.13.7 LTS with nine targets, 14 alerts and unit tests for them (`make test-alerts`, also in CI). Alerts are shown, not sent (ADR 0013).
+- Grafana 13.4.1 on port 3001: Market Live (ClickHouse) and Pipeline Health (Prometheus), provisioned from the repo. `make verify-dashboards` runs the query of every panel.
+- New metrics: Kafka position of the Spark queries (so lag grows while a query hangs), gold watermark, result of each scheduled step, Iceberg file counts, free space on the laptop's disk. Catalog in `docs/metrics.md`; a unit test fails when a used metric is not described.
+- `make demo`: starts the stack and counts two minutes of live traffic in every layer.
+- Drill: `ProducerDisconnected` fired 73 s after the producer was stopped and cleared 18 s after its restart.
+- Fixed: the two gold queries shared one ClickHouse session, so overlapping inserts stopped the streaming driver.
+- Changed: finer latency buckets around 100 ms; the dashboard showed p50 175 ms where 109 ms had been measured.
+- Known gaps: no external notifications; Iceberg table metrics appear only after a maintenance run; Spark tests next to the running stack nearly exhaust the VM's memory.
+
 ### Phase 5 — replay, backfill, maintenance, data quality (2026-12-22)
 - `make replay`: re-reads trades from Kafka through the streaming code. Two runs over the same ten minutes left checksums of silver and gold unchanged.
 - `make backfill`, `make backfill-gaps`: Binance daily dumps → bronze → silver → gold, sha256-checked, with a manifest that makes a second run skip (ADR 0010).

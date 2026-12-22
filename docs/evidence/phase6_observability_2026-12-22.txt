@@ -1,0 +1,269 @@
+Phase 6, 2026-12-22, all times UTC.
+
+=== make demo (two minutes of live traffic) ===
+stage                       trades    quotes
+producer -> Kafka           11,226    56,262
+bronze (Iceberg)            11,248    56,169
+silver (Iceberg)            11,248    56,580
+gold, windows written          155        87
+ClickHouse                  11,279    56,543
+OK: every stage received trades and quotes
+(The stages are read one after another and Spark works in 10 s batches, so they differ slightly.)
+
+=== Drill: producer stopped, alerts polled from the Prometheus API every 3 s ===
+19:37:10 alerts before: none
+19:37:16 docker stop csl-producer-1
+19:37:16 alerts: none (+0 s)
+19:37:31 alerts: ProducerDisconnected=pending (+15 s)
+19:38:29 alerts: ProducerDisconnected=firing (+73 s)
+19:38:57 producer started again (+101 s)
+19:39:15 alerts: none (+18 s after start)
+No other alert fired (EventTimeDelayHigh was pending once, at 19:39:24). Quotes of those 101 s are lost; the trades come with the next daily dump.
+
+=== Two restarts of the streaming driver while Spark tests ran next to it ===
+The VM was almost out of memory both times
+(docker_vm_memory_available_bytes: 164 MiB at 19:51:32, 89 MiB at 20:00:32; swap was full).
+
+1) 19:51:56  The JVM disappeared without a message (py4j: Answer from Java side is empty).
+   Most likely the kernel's OOM killer (/proc/vmstat oom_kill was 2 afterwards), but not proven:
+   the counter was not read before, and the kernel log was not available.
+2) 20:01:06  gold_quotes failed, the driver stopped and was restarted. Not a memory kill (oom_kill
+   stayed 2). The error:
+     clickhouse_connect ProgrammingError: Attempt to execute concurrent queries within the same session.
+   gold_trades and gold_quotes insert through one client. Slow inserts overlapped.
+   Reproduced with two threads against the live ClickHouse, then with autogenerate_session_id=False:
+     shared session (before) ['ProgrammingError: Attempt to execute concurrent queries within the same session. Please ', 'ok']
+     no session (after) ['ok', 'ok']
+
+VmMemoryLow fired at 20:01:09. After both restarts the queries resumed from their checkpoints;
+make verify-serving after the first one: 4/4 checks passed, 859 of 859 minute-symbol pairs equal.
+
+3) After the changes (session-less client, oom_score_adj, test heap 1g -> 768m), kernel counter
+   oom_kill in /proc/vmstat and restarts of the streaming container:
+     20:05  Spark tests, 1g heap, a check started too   oom_kill 2 -> 3, test JVM lost, stream restarts=0
+     20:06  Spark tests, 1g heap                        oom_kill 3 -> 4, test JVM lost, stream restarts=0
+     20:12  Spark tests, 768m heap, MALLOC_ARENA_MAX=2  oom_kill 4, 29 passed, stream restarts=0
+   The VM still went down to 77 MiB available in the last run.
+
+=== docker stats, idle, 19:56:47, 2134 MiB available in the VM ===
+csl-batch-1 17.05MiB / 1.75GiB
+csl-catalog-db-1 107.9MiB / 512MiB
+csl-clickhouse-1 422.5MiB / 1GiB
+csl-garage-1 48.51MiB / 128MiB
+csl-grafana-1 341.9MiB / 384MiB
+csl-host-metrics-1 25.32MiB / 64MiB
+csl-lakekeeper-1 117.9MiB / 512MiB
+csl-producer-1 77.05MiB / 256MiB
+csl-prometheus-1 81.58MiB / 384MiB
+csl-pushgateway-1 23.46MiB / 64MiB
+csl-redpanda-1 558.2MiB / 1.5GiB
+csl-redpanda-console-1 41.41MiB / 256MiB
+csl-spark-streaming-1 1.846GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 610.6MiB / 7.653GiB
+jobpulse-dagster-webserver-1 264.9MiB / 7.653GiB
+jobpulse-postgres-1 34.84MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 131.4MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 184.2MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 226.7MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 30.41MiB / 7.653GiB
+
+=== docker stats during the hourly job (maintenance), every ~10 s ===
+== 19:40:04 VM available 1714 MiB
+csl-batch-1 213.3MiB / 1.75GiB
+csl-catalog-db-1 110.4MiB / 512MiB
+csl-clickhouse-1 593MiB / 1GiB
+csl-garage-1 55.07MiB / 128MiB
+csl-grafana-1 333.4MiB / 384MiB
+csl-host-metrics-1 21.89MiB / 64MiB
+csl-lakekeeper-1 118.7MiB / 512MiB
+csl-producer-1 52.46MiB / 256MiB
+csl-prometheus-1 71.33MiB / 384MiB
+csl-pushgateway-1 22.75MiB / 64MiB
+csl-redpanda-1 573.6MiB / 1.5GiB
+csl-redpanda-console-1 34.23MiB / 256MiB
+csl-spark-streaming-1 2.169GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 594.7MiB / 7.653GiB
+jobpulse-dagster-webserver-1 270.5MiB / 7.653GiB
+jobpulse-postgres-1 33.35MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 133.4MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 203.3MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 234.7MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 33.07MiB / 7.653GiB
+== 19:40:15 VM available 1075 MiB
+csl-batch-1 676.9MiB / 1.75GiB
+csl-catalog-db-1 106.8MiB / 512MiB
+csl-clickhouse-1 536.2MiB / 1GiB
+csl-garage-1 46.83MiB / 128MiB
+csl-grafana-1 273.9MiB / 384MiB
+csl-host-metrics-1 22.22MiB / 64MiB
+csl-lakekeeper-1 108.2MiB / 512MiB
+csl-producer-1 62.17MiB / 256MiB
+csl-prometheus-1 75.38MiB / 384MiB
+csl-pushgateway-1 22.48MiB / 64MiB
+csl-redpanda-1 554.9MiB / 1.5GiB
+csl-redpanda-console-1 32.85MiB / 256MiB
+csl-spark-streaming-1 2.161GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 546.5MiB / 7.653GiB
+jobpulse-dagster-webserver-1 273.3MiB / 7.653GiB
+jobpulse-postgres-1 38.39MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 133.7MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 159.5MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 227.3MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 31.2MiB / 7.653GiB
+== 19:40:25 VM available 1052 MiB
+csl-batch-1 921.1MiB / 1.75GiB
+csl-catalog-db-1 114.8MiB / 512MiB
+csl-clickhouse-1 528.7MiB / 1GiB
+csl-garage-1 36.01MiB / 128MiB
+csl-grafana-1 277.9MiB / 384MiB
+csl-host-metrics-1 21.98MiB / 64MiB
+csl-lakekeeper-1 120.2MiB / 512MiB
+csl-producer-1 57.06MiB / 256MiB
+csl-prometheus-1 79.05MiB / 384MiB
+csl-pushgateway-1 24.48MiB / 64MiB
+csl-redpanda-1 576.9MiB / 1.5GiB
+csl-redpanda-console-1 31.66MiB / 256MiB
+csl-spark-streaming-1 2.164GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 352.4MiB / 7.653GiB
+jobpulse-dagster-webserver-1 269.8MiB / 7.653GiB
+jobpulse-postgres-1 33.07MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 135.4MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 191.5MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 224.8MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 31.52MiB / 7.653GiB
+== 19:40:35 VM available 967 MiB
+csl-batch-1 1.031GiB / 1.75GiB
+csl-catalog-db-1 112.7MiB / 512MiB
+csl-clickhouse-1 544.8MiB / 1GiB
+csl-garage-1 69.26MiB / 128MiB
+csl-grafana-1 300.6MiB / 384MiB
+csl-host-metrics-1 22.3MiB / 64MiB
+csl-lakekeeper-1 118.5MiB / 512MiB
+csl-producer-1 55.48MiB / 256MiB
+csl-prometheus-1 76.18MiB / 384MiB
+csl-pushgateway-1 23.69MiB / 64MiB
+csl-redpanda-1 558.1MiB / 1.5GiB
+csl-redpanda-console-1 32.82MiB / 256MiB
+csl-spark-streaming-1 2.168GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 354.4MiB / 7.653GiB
+jobpulse-dagster-webserver-1 270.3MiB / 7.653GiB
+jobpulse-postgres-1 33.12MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 135.4MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 191.2MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 224.8MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 32.08MiB / 7.653GiB
+== 19:40:46 VM available 898 MiB
+csl-batch-1 1.031GiB / 1.75GiB
+csl-catalog-db-1 106.6MiB / 512MiB
+csl-clickhouse-1 529.1MiB / 1GiB
+csl-garage-1 52MiB / 128MiB
+csl-grafana-1 264.8MiB / 384MiB
+csl-host-metrics-1 21.96MiB / 64MiB
+csl-lakekeeper-1 106.5MiB / 512MiB
+csl-producer-1 49.66MiB / 256MiB
+csl-prometheus-1 72.84MiB / 384MiB
+csl-pushgateway-1 21.11MiB / 64MiB
+csl-redpanda-1 526.7MiB / 1.5GiB
+csl-redpanda-console-1 32.3MiB / 256MiB
+csl-spark-streaming-1 2.16GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 475.1MiB / 7.653GiB
+jobpulse-dagster-webserver-1 269.3MiB / 7.653GiB
+jobpulse-postgres-1 32.36MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 134.1MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 253.4MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 225.1MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 35.35MiB / 7.653GiB
+== 19:40:56 VM available 769 MiB
+csl-batch-1 1.238GiB / 1.75GiB
+csl-catalog-db-1 107.8MiB / 512MiB
+csl-clickhouse-1 394MiB / 1GiB
+csl-garage-1 48.86MiB / 128MiB
+csl-grafana-1 228.9MiB / 384MiB
+csl-host-metrics-1 21.01MiB / 64MiB
+csl-lakekeeper-1 91.69MiB / 512MiB
+csl-producer-1 48MiB / 256MiB
+csl-prometheus-1 72.01MiB / 384MiB
+csl-pushgateway-1 20.62MiB / 64MiB
+csl-redpanda-1 531.5MiB / 1.5GiB
+csl-redpanda-console-1 31.5MiB / 256MiB
+csl-spark-streaming-1 2.157GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 540.2MiB / 7.653GiB
+jobpulse-dagster-webserver-1 265.3MiB / 7.653GiB
+jobpulse-postgres-1 30.57MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 141.8MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 148.6MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 224.8MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 40.02MiB / 7.653GiB
+== 19:41:07 VM available 581 MiB
+csl-batch-1 1.305GiB / 1.75GiB
+csl-catalog-db-1 111.6MiB / 512MiB
+csl-clickhouse-1 407.7MiB / 1GiB
+csl-garage-1 27.49MiB / 128MiB
+csl-grafana-1 259.4MiB / 384MiB
+csl-host-metrics-1 21.35MiB / 64MiB
+csl-lakekeeper-1 131MiB / 512MiB
+csl-producer-1 47.88MiB / 256MiB
+csl-prometheus-1 72.21MiB / 384MiB
+csl-pushgateway-1 28.08MiB / 64MiB
+csl-redpanda-1 533.3MiB / 1.5GiB
+csl-redpanda-console-1 34MiB / 256MiB
+csl-spark-streaming-1 2.163GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 533.5MiB / 7.653GiB
+jobpulse-dagster-webserver-1 274.6MiB / 7.653GiB
+jobpulse-postgres-1 35.57MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 132.8MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 134.3MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 224.7MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 39.96MiB / 7.653GiB
+== 19:41:18 VM available 553 MiB
+csl-batch-1 1.265GiB / 1.75GiB
+csl-catalog-db-1 109.7MiB / 512MiB
+csl-clickhouse-1 400MiB / 1GiB
+csl-garage-1 28.26MiB / 128MiB
+csl-grafana-1 229.9MiB / 384MiB
+csl-host-metrics-1 21.01MiB / 64MiB
+csl-lakekeeper-1 112.2MiB / 512MiB
+csl-producer-1 47.47MiB / 256MiB
+csl-prometheus-1 73.74MiB / 384MiB
+csl-pushgateway-1 21.51MiB / 64MiB
+csl-redpanda-1 523.3MiB / 1.5GiB
+csl-redpanda-console-1 31.5MiB / 256MiB
+csl-spark-streaming-1 2.165GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 532.1MiB / 7.653GiB
+jobpulse-dagster-webserver-1 279MiB / 7.653GiB
+jobpulse-postgres-1 37.7MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 132.8MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 250.7MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 224.6MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 32.65MiB / 7.653GiB
+== 19:41:29 VM available 780 MiB
+csl-batch-1 1.277GiB / 1.75GiB
+csl-catalog-db-1 117.8MiB / 512MiB
+csl-clickhouse-1 423.1MiB / 1GiB
+csl-garage-1 47.25MiB / 128MiB
+csl-grafana-1 232.3MiB / 384MiB
+csl-host-metrics-1 21.13MiB / 64MiB
+csl-lakekeeper-1 137.3MiB / 512MiB
+csl-producer-1 59.86MiB / 256MiB
+csl-prometheus-1 81.19MiB / 384MiB
+csl-pushgateway-1 26.48MiB / 64MiB
+csl-redpanda-1 617.4MiB / 1.5GiB
+csl-redpanda-console-1 31.5MiB / 256MiB
+csl-spark-streaming-1 2.159GiB / 2.5GiB
+gha-lakehouse-dev-1 828KiB / 7.653GiB
+jobpulse-dagster-daemon-1 361.7MiB / 7.653GiB
+jobpulse-dagster-webserver-1 274.2MiB / 7.653GiB
+jobpulse-postgres-1 41.92MiB / 7.653GiB
+prozorro-spend-analytics-airflow-apiserver-1 145.5MiB / 7.653GiB
+prozorro-spend-analytics-airflow-dag-processor-1 172.1MiB / 7.653GiB
+prozorro-spend-analytics-airflow-scheduler-1 224.7MiB / 7.653GiB
+prozorro-spend-analytics-postgres-1 36.74MiB / 7.653GiB

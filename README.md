@@ -16,8 +16,8 @@ A real-time market-data lakehouse: live Binance spot trades and best bid/ask quo
 | 3 | Object store + Iceberg REST catalog, Spark bronze/silver | done |
 | 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | done |
 | 5 | Replay, historical backfill, maintenance, DQ, scheduling | done |
-| 6 | Prometheus + Grafana dashboards, alerts | next |
-| 7 | Failure drills, runbooks, Terraform AWS path | — |
+| 6 | Prometheus + Grafana dashboards, alerts | done |
+| 7 | Failure drills, runbooks, Terraform AWS path | next |
 | 8 | (optional) kind + Helm | — |
 | 9 | Final docs, demo GIF, v1.0.0 | — |
 
@@ -128,9 +128,25 @@ Before the backfill every differing minute was explained by missing trade ids; n
 | http://localhost:3900 | Garage S3 API (dev key in `.env.example`) |
 | http://localhost:4040, http://localhost:8001/metrics | Spark UI, streaming query metrics |
 | http://localhost:8123 | ClickHouse HTTP (user and password in `.env.example`) |
-| http://localhost:9091 | Pushgateway: results of the last data-quality run |
+| http://localhost:3001 | Grafana, no login (3001 because 3000 is often taken) |
+| http://localhost:9090 | Prometheus: targets, alerts |
+| http://localhost:9091 | Pushgateway: results of the last batch jobs |
 
 Offline (Binance unreachable): set `PRODUCER_SOURCE=replay` in `.env` to feed the recorded capture through the same pipeline.
+
+## Dashboards and alerts
+
+`make demo` starts everything, prints the URLs and counts two minutes of live traffic in every layer.
+
+**Market Live** (ClickHouse): candles with VWAP, taker volume, spread, movers, anomalies.
+
+![Market Live dashboard](docs/images/market_live.png)
+
+**Pipeline Health** (Prometheus): rates per stage, Kafka lag, latency, data-quality checks, batch jobs, Iceberg files, disk and memory. The dip at 19:38 is the drill below.
+
+![Pipeline Health dashboard](docs/images/pipeline_health.png)
+
+Fourteen alerts with unit tests (`make test-alerts`), shown on the dashboard and in Prometheus; nothing is sent. Drill on 2026-12-22: the producer was stopped, `ProducerDisconnected` fired after 73 s and cleared 18 s after the restart ([raw output](docs/evidence/phase6_observability_2026-12-22.txt)). Every metric is described in [docs/metrics.md](docs/metrics.md); the choices are in [ADR 0013](docs/adr/0013-observability.md).
 
 ## Measured latency
 
@@ -151,21 +167,26 @@ The Docker VM on the development laptop has 7.65 GiB (measured with `docker info
 
 | Service | Profile | mem_limit | Measured (`docker stats`, live traffic) |
 |---|---|---|---|
-| redpanda | lite | 1536 MiB | 508.6 MiB |
-| redpanda-console | lite | 256 MiB | 31.3 MiB |
-| producer | lite | 256 MiB | 20.5 MiB |
-| garage | lite | 128 MiB | 33.1 MiB (117.6 MiB right after writes) |
-| catalog-db (Postgres) | lite | 512 MiB | 117.2 MiB (OOM-killed at 256 MiB with ~4 900 snapshots per table) |
-| lakekeeper | lite | 512 MiB | 109.9 MiB (OOM-killed once at 256 MiB) |
-| clickhouse | lite | 1024 MiB | 287.3 MiB |
-| spark-streaming | lite | 2560 MiB | 2.15 GiB (driver heap 1400m + JVM off-heap + Python) |
+| redpanda | lite | 1536 MiB | 558.2 MiB |
+| redpanda-console | lite | 256 MiB | 41.4 MiB |
+| producer | lite | 256 MiB | 77.1 MiB |
+| garage | lite | 128 MiB | 48.5 MiB (117.6 MiB right after writes) |
+| catalog-db (Postgres) | lite | 512 MiB | 107.9 MiB (OOM-killed at 256 MiB with ~4 900 snapshots per table) |
+| lakekeeper | lite | 512 MiB | 117.9 MiB (OOM-killed once at 256 MiB) |
+| clickhouse | lite | 1024 MiB | 422.5 MiB |
+| spark-streaming | lite | 2560 MiB | 1.85 GiB, up to 2.16 GiB (driver heap 1400m + JVM off-heap + Python) |
+| prometheus | lite | 384 MiB | 81.6 MiB |
+| grafana | lite | 384 MiB | 341.9 MiB with dashboards open (209 MiB of it is not file cache) |
+| pushgateway | lite | 64 MiB | 23.5 MiB |
+| host-metrics | lite | 64 MiB | 25.3 MiB |
 | topics-init, schemas-init, catalog-init, lakekeeper-migrate | lite (one-shot) | 128 MiB each | exit after setup |
-| **lite total** | | **6784 MiB** | **≈ 3.2 GiB** |
-| batch | orchestration | 1792 MiB | 16.6 MiB idle, 1.24 GiB while a check runs |
-| pushgateway | orchestration | 64 MiB | 12.4 MiB |
-| **with orchestration** | | **8640 MiB** | **≈ 3.3 GiB idle, 4.5 GiB during a job** |
+| **lite total** | | **7680 MiB** | **≈ 3.6 GiB** |
+| batch | orchestration | 1792 MiB | 17.1 MiB idle, 1.3 GiB while a job runs |
+| **with orchestration** | | **9472 MiB** | **≈ 3.7 GiB idle, 5.2 GiB during a job** |
 
-Raw output: [Phase 2](docs/evidence/docker_stats_phase2_2026-12-18.txt), [Phase 3](docs/evidence/docker_stats_phase3_2026-12-20.txt), [Phase 4](docs/evidence/phase4_live_2026-12-22.txt), [Phase 5](docs/evidence/phase5_batch_2026-12-22.txt) (the values above, 14:20:17 UTC). The limits add up to more than the VM has; jobs run one at a time, so the measured sum is what counts. `make sql`, `make lakehouse-trim`, `make reaggregate` and `make verify-*` each start a second Spark driver (768m heap, about 1 GiB resident) next to the streaming one.
+With other projects' containers running (1.2–1.5 GiB), the VM has about 2.1 GiB available when idle and 0.55 GiB during a job. `make test-spark` next to the stream leaves less than 0.2 GiB and slows everything down: run it between scheduled jobs.
+
+Raw output: [Phase 2](docs/evidence/docker_stats_phase2_2026-12-18.txt), [Phase 3](docs/evidence/docker_stats_phase3_2026-12-20.txt), [Phase 4](docs/evidence/phase4_live_2026-12-22.txt), [Phase 5](docs/evidence/phase5_batch_2026-12-22.txt), [Phase 6](docs/evidence/phase6_observability_2026-12-22.txt) (the values above, 19:56:47 UTC). The limits add up to more than the VM has; jobs run one at a time, so the measured sum is what counts. `make sql`, `make lakehouse-trim`, `make reaggregate` and `make verify-*` each start a second Spark driver (768m heap, about 1 GiB resident) next to the streaming one.
 
 The Docker VM is shared with other projects' containers, which have no memory limits. On 2026-12-19 a global OOM in the VM killed the Spark JVM during the backlog catch-up while a `make sql` driver was running. The container restarted and resumed from its checkpoints with no duplicates. The same happened on 2026-12-21 with ClickHouse added. The stack fits in this VM only while other projects' heavy containers are stopped.
 

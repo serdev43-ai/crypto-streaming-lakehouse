@@ -68,6 +68,10 @@ The brief assumed 10–12 GB for Docker. With 7.65 GiB the `lite` profile target
 | postgres | 17.7-alpine | yes (multi-arch) | Docker Hub, 2026-12-18 | Lakekeeper state |
 | clickhouse/clickhouse-server | 26.8.70.13 | yes (multi-arch) | Docker Hub, 2026-12-20 | serving layer (ADR 0009). LTS on purpose; the newest stable was 26.12.1 |
 | prom/pushgateway | v1.11.5 | yes (multi-arch) | Docker Hub, 2026-12-22 | metrics of batch jobs (Phase 5) |
+| prom/prometheus | v3.13.7 | yes (multi-arch) | Docker Hub, 2026-12-22 | metrics and alerts (ADR 0013). LTS on purpose; the newest was 3.17.0 |
+| grafana/grafana | 13.4.1-slim | yes (multi-arch) | Docker Hub, 2026-12-22 | dashboards (ADR 0013) |
+| Grafana plugin `prometheus` | 13.3.2 | yes | Grafana catalog, 2026-12-22 | data source, not bundled in the slim image |
+| Grafana plugin `grafana-clickhouse-datasource` | 4.26.0 | yes | Grafana catalog, 2026-12-22 | data source |
 
 ## Spark ↔ Iceberg matrix (Phase 3)
 
