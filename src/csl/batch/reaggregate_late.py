@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 CHUNK = timedelta(hours=1)
+# One symbol has 1/15 of the rows, so a one-symbol backfill can take bigger steps: a day in
+# 4 pairs of commits instead of 24.
+ONE_SYMBOL_CHUNK = timedelta(hours=6)
 DEFAULT_LOOKBACK = timedelta(hours=2)
 
 
@@ -84,7 +87,8 @@ def reaggregate(
     def ts(us: int) -> Column:
         return F.timestamp_micros(F.lit(us))
 
-    for lo, hi in chunks(start, end):
+    step = ONE_SYMBOL_CHUNK if symbols is not None and len(symbols) == 1 else CHUNK
+    for lo, hi in chunks(start, end, step):
         if trade_wm is not None:
             touched = spark.table(tables.silver_trades).where(
                 F.col("trade_time").between(ts(lo), ts(hi))

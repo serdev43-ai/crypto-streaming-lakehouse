@@ -25,6 +25,7 @@ failure fails the batch, Spark retries it, and the retry rewrites identical Iceb
 from __future__ import annotations
 
 import json
+import time
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -207,6 +208,33 @@ def local_frame(spark: SparkSession, rows: list[dict[str, Any]], struct: str) ->
     )
 
 
+def is_commit_conflict(exc: Exception) -> bool:
+    """Another writer changed the same files between this MERGE's read and its commit."""
+    text = str(exc)
+    return any(
+        marker in text
+        for marker in ("CommitFailedException", "ValidationException", "Found conflicting files")
+    )
+
+
+def merge_with_retry(
+    spark: SparkSession, statement: str, attempts: int = 4, pause_s: float = 1.0
+) -> None:
+    """The stream and the batch jobs both MERGE into gold, and a MERGE rewrites whole files, so
+    Iceberg rejects the later commit even if the rows differ. A rejected commit wrote nothing;
+    running the statement again plans against the new snapshot. Without the retry a scheduled
+    re-aggregation could stop the streaming driver."""
+    for attempt in range(1, attempts + 1):
+        try:
+            spark.sql(statement)
+            return
+        except Exception as exc:
+            if attempt == attempts or not is_commit_conflict(exc):
+                raise
+            log.warning("gold_merge_conflict", attempt=attempt, error=str(exc)[:200])
+            time.sleep(pause_s * attempt)
+
+
 def merge_windows(
     spark: SparkSession,
     source: DataFrame,
@@ -265,12 +293,13 @@ def merge_windows(
         view = target.replace(".", "_") + "_src"
         schema = upsert.drop("_revised").schema
         local_frame(spark, rows, schema.simpleString()).createOrReplaceTempView(view)
-        spark.sql(
+        merge_with_retry(
+            spark,
             f"MERGE INTO {target} t USING {view} s "
             "ON t.symbol = s.symbol AND t.window_start = s.window_start "
             f"AND t.window_start BETWEEN timestamp_micros({lo_us}) "
             f"AND timestamp_micros({hi_us}) "
-            "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"
+            "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *",
         )
     return MergeResult(rows, revisions, len(closed))
 
@@ -464,11 +493,12 @@ def evaluate_anomalies(
     if out:
         view = "gold_anomalies_src"
         local_frame(spark, out, f"struct<{ANOMALY_SCHEMA}>").createOrReplaceTempView(view)
-        spark.sql(
+        merge_with_retry(
+            spark,
             f"MERGE INTO {tables.anomalies_1m} t USING {view} s "
             "ON t.symbol = s.symbol AND t.window_start = s.window_start "
             f"AND t.window_start >= timestamp_micros({since_us}) "
-            "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *"
+            "WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *",
         )
     return out
 
@@ -495,9 +525,13 @@ def process_trades(
     now: datetime | None = None,
 ) -> dict[str, int]:
     """One micro-batch of new silver trades → gold.ohlcv_1m, ohlcv_5m, anomalies_1m."""
+    from pyspark.sql import functions as F  # noqa: PLC0415
+
     spark = batch.sparkSession
     updated_at = now or datetime.now(UTC)
-    batch = batch.select("symbol", "trade_time").persist()
+    # Dump rows are days old. Mixed with live rows they would stretch the recomputed range over
+    # days of silver; the backfill job rebuilds gold for its own range (ADR 0010).
+    batch = batch.where(F.col("source") != "dump").select("symbol", "trade_time").persist()
     try:
         bounds = _batch_bounds(batch, "trade_time")
         if bounds is None:

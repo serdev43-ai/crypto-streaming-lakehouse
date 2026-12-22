@@ -286,7 +286,9 @@ def test_gold_sees_silver_rows_committed_by_another_session(
 
     silver_session = tables.newSession()
     write_trades(silver_session, [("BTCUSDT", 2, "105", "1", at(20), False)])
-    batch = tables.createDataFrame([("BTCUSDT", at(20))], "symbol string, trade_time timestamp")
+    batch = tables.createDataFrame(
+        [("BTCUSDT", at(20), "ws")], "symbol string, trade_time timestamp, source string"
+    )
     process_trades(batch, 1, settings, TABLES, now=NOW)
 
     c = candle(tables, TABLES.ohlcv_1m, "BTCUSDT", T0)

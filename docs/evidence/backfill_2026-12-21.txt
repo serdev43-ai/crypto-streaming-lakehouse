@@ -1,0 +1,44 @@
+Live backfill of 2026-12-21, run on 2026-12-22. Lines from the real output of the commands.
+
+$ make backfill SYMBOLS=btcusdt,ethusdt START=2026-12-21 END=2026-12-21   (4 min 29 s)
+BTCUSDT-trades-2026-12-21.zip: 3,880,735 trades in the file, 2,410,925 were missing in silver, 0 rejected
+ETHUSDT-trades-2026-12-21.zip: 2,004,141 trades in the file, 1,240,532 were missing in silver, 0 rejected
+
+$ the same command again
+BTCUSDT-trades-2026-12-21.zip: skipped, already in the manifest
+ETHUSDT-trades-2026-12-21.zip: skipped, already in the manifest
+
+$ make backfill-gaps DATE=2026-12-21   (12 min 24 s; a first run stopped after two files, OOM at a 1.5 GiB limit)
+The missing ids here are upper bounds: they include holes that reach over midnight.
+BTCUSDT: missing ids 1,666,518, producer log 1,525,013
+ETHUSDT: missing ids 967,993, producer log 885,821
+BNBUSDT: missing ids 59,544, producer log 58,334
+SOLUSDT: missing ids 167,539, producer log 136,458
+XRPUSDT: missing ids 224,954, producer log 91,722
+DOGEUSDT: missing ids 189,068, producer log 75,023
+ADAUSDT: missing ids 41,129, producer log 13,823
+AVAXUSDT: missing ids 49,067, producer log 19,158
+LINKUSDT: missing ids 91,917, producer log 44,268
+DOTUSDT: missing ids 14,163, producer log 5,992
+TRXUSDT: missing ids 61,801, producer log 22,384
+LTCUSDT: missing ids 127,787, producer log 50,471
+NEARUSDT: missing ids 147,798, producer log 56,912
+ATOMUSDT: missing ids 7,164, producer log 2,187
+UNIUSDT: missing ids 76,544, producer log 27,238
+BTCUSDT-trades-2026-12-21.zip: skipped, already in the manifest
+ETHUSDT-trades-2026-12-21.zip: skipped, already in the manifest
+BNBUSDT-trades-2026-12-21.zip: skipped, already in the manifest
+SOLUSDT-trades-2026-12-21.zip: skipped, already in the manifest
+XRPUSDT-trades-2026-12-21.zip: 209,573 trades in the file, 126,304 were missing in silver, 0 rejected
+DOGEUSDT-trades-2026-12-21.zip: 175,224 trades in the file, 105,558 were missing in silver, 0 rejected
+ADAUSDT-trades-2026-12-21.zip: 38,021 trades in the file, 21,626 were missing in silver, 0 rejected
+AVAXUSDT-trades-2026-12-21.zip: 52,288 trades in the file, 29,275 were missing in silver, 0 rejected
+LINKUSDT-trades-2026-12-21.zip: 89,886 trades in the file, 56,602 were missing in silver, 0 rejected
+DOTUSDT-trades-2026-12-21.zip: 13,632 trades in the file, 8,210 were missing in silver, 0 rejected
+TRXUSDT-trades-2026-12-21.zip: 63,197 trades in the file, 38,097 were missing in silver, 0 rejected
+LTCUSDT-trades-2026-12-21.zip: 136,809 trades in the file, 81,723 were missing in silver, 0 rejected
+NEARUSDT-trades-2026-12-21.zip: 116,843 trades in the file, 81,385 were missing in silver, 0 rejected
+ATOMUSDT-trades-2026-12-21.zip: 6,139 trades in the file, 3,291 were missing in silver, 0 rejected
+UNIUSDT-trades-2026-12-21.zip: 64,840 trades in the file, 34,641 were missing in silver, 0 rejected
+
+Result: docs/evidence/reconciliation_2026-12-21_before.md and reconciliation_2026-12-21.md
