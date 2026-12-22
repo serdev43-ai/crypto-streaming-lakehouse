@@ -69,6 +69,45 @@ lakehouse-trim: ## Drop bronze/silver days older than LAKEHOUSE_RETENTION_DAYS, 
 	$(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m -e LOG_LEVEL=INFO spark-streaming \
 		python -m csl.batch.lakehouse_trim $(ARGS)
 
+# Batch jobs run in a one-off `batch` container (768m heap; MEM=1400m for heavy ones).
+BATCH_RUN = $(COMPOSE) run --rm --no-deps $(if $(MEM),-e SPARK_DRIVER_MEMORY=$(MEM)) batch
+
+.PHONY: maintain
+maintain: ## Compact small Iceberg files, expire snapshots (ARGS="--orphans" lists orphan files)
+	@set -o pipefail; $(BATCH_RUN) python -m csl.batch.maintenance $(ARGS) 2>&1 | $(QUALITY_FILTER) \
+		| tee docs/evidence/maintenance_$$(date -u +%Y-%m-%dT%H%M).txt
+
+.PHONY: replay
+replay: ## Re-read trades from Kafka into silver and gold: make replay FROM=2026-12-22T08:00 TO=2026-12-22T08:10
+	@set -o pipefail; $(BATCH_RUN) python -m csl.batch.replay_offsets --from $(FROM) --to $(TO) $(if $(TOPIC),--topic $(TOPIC)) $(ARGS) 2>&1 | $(QUALITY_FILTER)
+
+.PHONY: backfill
+backfill: ## Load Binance daily dumps: make backfill SYMBOLS=btcusdt,ethusdt START=2026-12-20 END=2026-12-21
+	@set -o pipefail; $(BATCH_RUN) python -m csl.batch.backfill_dumps $(if $(SYMBOLS),--symbols $(SYMBOLS)) $(if $(START),--start $(START)) $(if $(END),--end $(END)) $(ARGS) 2>&1 | $(QUALITY_FILTER)
+
+.PHONY: backfill-gaps
+backfill-gaps: ## Load dumps for symbols with missing trade ids: make backfill-gaps DATE=2026-12-21
+	@set -o pipefail; $(BATCH_RUN) python -m csl.batch.backfill_dumps --gaps $(DATE) $(ARGS) 2>&1 | $(QUALITY_FILTER)
+
+.PHONY: reconcile
+reconcile: ## Compare gold with the official 1m klines: make reconcile DATE=2026-12-21
+	@set -o pipefail; $(BATCH_RUN) python -m csl.batch.reconcile --date $(DATE) 2>&1 | $(QUALITY_FILTER) \
+		| tee docs/evidence/reconciliation_$(DATE)$(if $(TAG),_$(TAG)).md
+
+.PHONY: dq
+dq: ## Data-quality checks: pass/fail table, results in gold.dq_results (exit 1 on FAIL)
+	@set -o pipefail; $(BATCH_RUN) python -m csl.quality.dq 2>&1 | $(QUALITY_FILTER)
+
+.PHONY: demo-time-travel
+demo-time-travel: ## Iceberg time travel and rollback on a throw-away copy
+	@set -o pipefail; $(BATCH_RUN) python -m csl.batch.demos time-travel 2>&1 | $(QUALITY_FILTER) \
+		| tee docs/evidence/demo_time_travel.txt
+
+.PHONY: demo-partition-evolution
+demo-partition-evolution: ## Iceberg partition evolution on a throw-away copy
+	@set -o pipefail; $(BATCH_RUN) python -m csl.batch.demos partition-evolution 2>&1 | $(QUALITY_FILTER) \
+		| tee docs/evidence/demo_partition_evolution.txt
+
 .PHONY: reaggregate
 reaggregate: ## Recompute gold windows from silver: make reaggregate FROM=2026-12-19T10:00 TO=2026-12-19T12:00
 	$(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m -e LOG_LEVEL=INFO spark-streaming \
@@ -86,7 +125,9 @@ sql: ## Run Spark SQL on the lakehouse: make sql q="SELECT count(*) FROM silver.
 CH_CLIENT = $(COMPOSE) exec -T clickhouse sh -c 'clickhouse-client --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" --multiquery'
 
 QUALITY_RUN = $(COMPOSE) run --rm --no-deps -e SPARK_DRIVER_MEMORY=768m -e LOG_LEVEL=WARN spark-streaming
-QUALITY_FILTER = grep -v -E '(^| )(WARN|WARNING:?) |^(Setting default log level|To adjust logging|Using Spark)'
+# CatalogNotFound: Iceberg's CALL first tries `bronze` as a catalog name, logs that with a stack trace
+# (the `at` lines), and goes on.
+QUALITY_FILTER = grep --line-buffered -v -E 'CatalogNotFoundException|^[[:space:]]+at |(^| )(WARN|WARNING:?) |^(Setting default log level|To adjust logging|Using Spark)'
 
 .PHONY: verify-gold
 verify-gold: ## Gold: unique keys, all symbols present, OHLCV = recount from silver (exit 1 on FAIL)
@@ -128,6 +169,10 @@ up: .env ## Start the lite profile (default)
 .PHONY: up-full
 up-full: .env ## Start the full profile (more RAM)
 	$(COMPOSE) --profile lite --profile full up -d --build --wait
+
+.PHONY: up-batch
+up-batch: .env ## Start the batch scheduler (orchestration/crontab) next to the running stack
+	$(COMPOSE) --profile orchestration up -d --build --wait batch pushgateway
 
 .PHONY: down
 down: ## Stop containers (volumes are kept)

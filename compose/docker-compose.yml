@@ -298,8 +298,54 @@ services:
       catalog-init: {condition: service_completed_successfully}
       clickhouse: {condition: service_healthy}
 
+  # Scheduled batch jobs (orchestration/crontab). Also the container behind `make backfill`,
+  # `make replay`, `make dq` and the other batch targets (`compose run`).
+  batch:
+    <<: *defaults
+    image: csl-spark:dev
+    profiles: [orchestration]
+    command: ["supercronic", "-passthrough-logs", "/app/orchestration/crontab"]
+    env_file: [.env]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      SCHEMA_REGISTRY_URL: http://redpanda:8081
+      ICEBERG_REST_URI: http://lakekeeper:8181/catalog
+      SPARK_CHECKPOINT_DIR: /data/checkpoints
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_HTTP_PORT: "8123"
+      DUMP_CACHE_DIR: /data/dump-cache
+      GAPS_FILE: /data/gaps/gaps.jsonl
+      PUSHGATEWAY_URL: pushgateway:9091
+      SPARK_DRIVER_MEMORY: 768m
+      SPARK_MASTER: local[2]   # leave cores to the streaming driver
+      MALLOC_ARENA_MAX: "2"
+      LOG_LEVEL: WARNING
+    volumes:
+      # Read-only: snapshot expiry looks up where the streaming queries are.
+      - spark-checkpoints:/data/checkpoints:ro
+      - producer-gaps:/data/gaps:ro
+      - dump-cache:/data/dump-cache
+    # 768m heap + about 700 MiB off-heap (measured) + Python. 1536m was OOM-killed on the third file.
+    mem_limit: 1792m
+    healthcheck:
+      test: ["CMD", "pgrep", "-x", "supercronic"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    # No depends_on: the services it needs are in the lite profile, and compose rejects a
+    # dependency on a disabled profile. A job that finds them down fails and runs again later.
+
+  pushgateway:
+    <<: *defaults
+    image: prom/pushgateway:v1.11.5
+    profiles: [orchestration]
+    ports:
+      - "9091:9091"
+    mem_limit: 64m
+
 volumes:
   redpanda-data:
+  dump-cache:
   producer-gaps:
   garage-meta:
   garage-data:

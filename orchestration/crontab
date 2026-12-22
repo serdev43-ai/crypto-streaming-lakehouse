@@ -1,0 +1,9 @@
+# Batch schedule, UTC (supercronic, ADR 0012). The streaming app is not run from here.
+# run_job.sh lets only one job run at a time; a job that is due meanwhile waits for its turn.
+
+# Data quality. Each run starts a JVM, so every 15 minutes rather than every 5.
+5,20,35,50 * * * *  /app/orchestration/run_job.sh dq
+# Compact small files, expire snapshots, then rebuild recent gold from silver.
+10 * * * *          /app/orchestration/run_job.sh hourly
+# Yesterday's dumps appear around 02:40 UTC.
+0 5 * * *           /app/orchestration/run_job.sh daily
