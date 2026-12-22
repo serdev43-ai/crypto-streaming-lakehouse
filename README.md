@@ -14,8 +14,8 @@ A real-time market-data lakehouse: live Binance spot trades and best bid/ask quo
 | 1 | Scaffolding, tooling, CI, real recorded Binance sample | done |
 | 2 | Redpanda + Schema Registry, resilient async producer | done |
 | 3 | Object store + Iceberg REST catalog, Spark bronze/silver | done |
-| 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | next |
-| 5 | Replay, historical backfill, maintenance, DQ, scheduling | — |
+| 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | done |
+| 5 | Replay, historical backfill, maintenance, DQ, scheduling | next |
 | 6 | Prometheus + Grafana dashboards, alerts | — |
 | 7 | Failure drills, runbooks, Terraform AWS path | — |
 | 8 | (optional) kind + Helm | — |
@@ -74,7 +74,7 @@ make test-int      # producer → Redpanda → consume back, schema compatibilit
 make down
 ```
 
-The same `make up` starts the lakehouse (Phase 3): Garage (S3), Lakekeeper (Iceberg REST catalog) and one Spark driver with four streaming queries (Kafka → bronze, bronze → silver, for trades and quotes).
+The same `make up` starts the lakehouse (Phase 3): Garage (S3), Lakekeeper (Iceberg REST catalog) ClickHouse, and one Spark driver with six streaming queries (Kafka → bronze → silver → gold, for trades and quotes).
 
 ```bash
 make test-spark    # Spark tests in the Spark image (no Java on the host)
@@ -82,6 +82,17 @@ make sql q="SELECT count(*) FROM silver.trades"
 make sql q="SELECT symbol, trade_id, count(*) c FROM silver.trades GROUP BY 1,2 HAVING c > 1"   # 0 rows
 make lakehouse-trim   # keep LAKEHOUSE_RETENTION_DAYS days, expire snapshots (run daily; ~2 GB/day otherwise)
 curl -s localhost:8001/metrics | grep spark_query_input_rows_per_second
+```
+
+Gold and the serving layer (Phase 4). ClickHouse reads Kafka itself, and Spark writes it the finished candles, so the two paths check each other:
+
+```bash
+make verify-gold      # unique keys, all symbols, candles = an independent recount from silver
+make verify-serving   # ClickHouse candles = Iceberg gold; trades per minute agree on both paths
+make e2e-latency      # p50/p95/p99 per path, saved to docs/evidence/
+make ch q="SELECT * FROM md.ohlcv_1m_live WHERE symbol = 'BTCUSDT' ORDER BY window_start DESC LIMIT 5"
+make reaggregate FROM=2026-12-21T06:00 TO=2026-12-21T08:00   # rebuild gold for a range from silver
+make ch-replay SINCE=2026-12-21T15:50                        # re-read trades from Kafka into ClickHouse
 ```
 
 > **Disk.** The Spark image is 1.8 GB and the test image 2.0 GB. Docker Desktop's disk file grows with every rebuild and only slowly gives space back. On this laptop the host disk filled up twice during Phase 3 and Docker's VM stopped with `I/O error` (it needs a Docker Desktop restart). Keep at least 15 GB free before `make up` or `make test-spark`.
@@ -94,8 +105,22 @@ curl -s localhost:8001/metrics | grep spark_query_input_rows_per_second
 | http://localhost:8181/catalog, /management | Lakekeeper Iceberg REST catalog |
 | http://localhost:3900 | Garage S3 API (dev key in `.env.example`) |
 | http://localhost:4040, http://localhost:8001/metrics | Spark UI, streaming query metrics |
+| http://localhost:8123 | ClickHouse HTTP (user and password in `.env.example`) |
 
 Offline (Binance unreachable): set `PRODUCER_SOURCE=replay` in `.env` to feed the recorded capture through the same pipeline.
+
+## Measured latency
+
+Five minutes of live traffic, 21 168 trades, 2026-12-22 ([raw output](docs/evidence/latency_2026-12-22.txt), `make e2e-latency`). Measured from the exchange's trade time.
+
+| Path | p50 | p95 | p99 |
+|---|---|---|---|
+| exchange → producer | 109 ms | 113 ms | 121 ms |
+| exchange → ClickHouse `md.trades` | 1.09 s | 2.06 s | 2.15 s |
+| exchange → Iceberg `silver.trades` | 15.7 s | 20.3 s | 20.8 s |
+| minute closes → final candle in ClickHouse | 60.2 s | 60.2 s | 60.2 s |
+
+ClickHouse latency is set by its 2 s flush, silver by two 10 s triggers. A candle is final after 30 s of allowed lateness plus the 30 s gold trigger; `md.ohlcv_1m_live` shows it provisionally before that.
 
 ## RAM budget
 
@@ -103,26 +128,28 @@ The Docker VM on the development laptop has 7.65 GiB (measured with `docker info
 
 | Service | Profile | mem_limit | Measured (`docker stats`, live traffic) |
 |---|---|---|---|
-| redpanda | lite | 1536 MiB | 141.9 MiB |
-| redpanda-console | lite | 256 MiB | 25.8 MiB |
-| producer | lite | 256 MiB | 25.0 MiB |
-| garage | lite | 128 MiB | 39.2 MiB |
-| catalog-db (Postgres) | lite | 256 MiB | 129.3 MiB |
-| lakekeeper | lite | 512 MiB | 78.5 MiB (OOM-killed once at 256 MiB, see below) |
-| spark-streaming | lite | 2560 MiB | 2.03 GiB (driver heap 1600m + JVM off-heap + Python) |
+| redpanda | lite | 1536 MiB | 446.1 MiB |
+| redpanda-console | lite | 256 MiB | 30.9 MiB |
+| producer | lite | 256 MiB | 23.1 MiB |
+| garage | lite | 128 MiB | 90.7 MiB |
+| catalog-db (Postgres) | lite | 512 MiB | 90.9 MiB (OOM-killed at 256 MiB with ~4 900 snapshots per table) |
+| lakekeeper | lite | 512 MiB | 73.9 MiB (OOM-killed once at 256 MiB) |
+| clickhouse | lite | 1024 MiB | 263.2 MiB |
+| spark-streaming | lite | 2560 MiB | 2.15 GiB (driver heap 1400m + JVM off-heap + Python) |
 | topics-init, schemas-init, catalog-init, lakekeeper-migrate | lite (one-shot) | 128 MiB each | exit after setup |
-| **lite total** | | **5504 MiB** | **≈ 2.5 GiB** |
+| **lite total** | | **6784 MiB** | **≈ 3.1 GiB** |
 
-Raw output: [Phase 2](docs/evidence/docker_stats_phase2_2026-12-18.txt), [Phase 3](docs/evidence/docker_stats_phase3_2026-12-20.txt). `make sql`, `make iceberg-init` and `make lakehouse-trim` each start a second Spark driver (768m heap, about 1 GiB resident) next to the streaming one.
+Raw output: [Phase 2](docs/evidence/docker_stats_phase2_2026-12-18.txt), [Phase 3](docs/evidence/docker_stats_phase3_2026-12-20.txt), [Phase 4](docs/evidence/phase4_live_2026-12-22.txt). `make sql`, `make lakehouse-trim`, `make reaggregate` and `make verify-*` each start a second Spark driver (768m heap, about 1 GiB resident) next to the streaming one.
 
-The Docker VM is shared with other projects' containers, which have no memory limits. On 2026-12-19 a global OOM in the VM killed the Spark JVM during the backlog catch-up while a `make sql` driver was running. The container restarted and resumed from its checkpoints with no duplicates. ClickHouse (Phase 4) will not fit next to Spark unless the VM gets more memory or Spark is stopped.
+The Docker VM is shared with other projects' containers, which have no memory limits. On 2026-12-19 a global OOM in the VM killed the Spark JVM during the backlog catch-up while a `make sql` driver was running. The container restarted and resumed from its checkpoints with no duplicates. The same happened on 2026-12-21 with ClickHouse added. The stack fits in this VM only while other projects' heavy containers are stopped.
 
 ## Repo map
 
 | Path | What |
 |---|---|
-| `src/csl/` | Python package: `common`, `producer`, `streaming`, `batch`, `quality` |
-| `scripts/` | one-off tools (`record_ws_sample.py`) |
+| `src/csl/` | Python package: `common`, `producer`, `streaming`, `batch`, `quality`, `serving` |
+| `sql/` | Iceberg DDL and ClickHouse DDL |
+| `scripts/` | tools: `record_ws_sample.py`, `ch_replay.sh` |
 | `tests/` | `unit`, `integration`, `fixtures` (real recorded Binance data) |
 | `docs/` | [project brief](docs/PROJECT_BRIEF.md), [data sources](docs/data_sources.md), [ADRs](docs/adr/) |
 

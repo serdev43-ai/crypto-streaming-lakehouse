@@ -1,0 +1,69 @@
+# Phase 4 live run after 8.5 min of steady state: memory, latency, verify-*, integration tests
+== 2026-12-22T08:04:03Z
+spark restarts=0 started=2026-12-22T07:55:30.56137484Z
+NAME                                  MEM USAGE / LIMIT     CPU %
+csl-spark-streaming-1                 2.153GiB / 2.5GiB     0.18%
+csl-catalog-db-1                      90.85MiB / 512MiB     0.90%
+csl-clickhouse-1                      263.2MiB / 1GiB       4.40%
+csl-lakekeeper-1                      73.91MiB / 512MiB     0.07%
+csl-producer-1                        23.09MiB / 256MiB     8.01%
+csl-garage-1                          90.7MiB / 128MiB      0.24%
+csl-redpanda-console-1                30.86MiB / 256MiB     0.00%
+csl-redpanda-1                        446.1MiB / 1.5GiB     2.73%
+Size:            2.0 GB (1.8 GiB)
+Objects:         131840
+e2e latency, last 5 min, measured 2026-12-22 08:04:07 UTC
+exchange -> producer          n=   21168  p50=109 ms  p95=113 ms  p99=121 ms
+exchange -> ClickHouse trades n=   21168  p50=1,089 ms  p95=2,060 ms  p99=2,146 ms
+window end -> final candle    n=      74  p50=60,154 ms  p95=60,228 ms  p99=60,228 ms (upper bound)
+exchange -> Iceberg silver    n=   20695  p50=15,724 ms  p95=20,329 ms  p99=20,767 ms
+verify-gold
+OK   unique gold.ohlcv_1m: 0 duplicate keys (24 h)
+OK   unique gold.ohlcv_5m: 0 duplicate keys (24 h)
+OK   unique gold.spread_1m: 0 duplicate keys (24 h)
+OK   unique gold.anomalies_1m: 0 duplicate keys (24 h)
+OK   symbols in gold.ohlcv_1m (1 h): 15 present
+OK   gold.ohlcv_1m = recount from silver: 5 random final candles
+6/6 checks passed
+verify-serving
+OK   md.kafka_errors empty: 0 rows
+OK   symbols in md.trades (1 h): 15 present
+OK   md.ohlcv_1m FINAL = gold.ohlcv_1m: 331 gold windows, 331 served
+OK   trades per minute: ClickHouse (Kafka) = gold (Spark): 331 minute-symbol pairs
+4/4 checks passed
+tests/integration/test_lakehouse.py::test_bronze_and_silver_grow_and_bronze_is_never_behind PASSED [ 12%]
+tests/integration/test_lakehouse.py::test_streaming_metrics_report_six_active_queries PASSED [ 25%]
+tests/integration/test_producer_kafka.py::test_replay_through_redpanda PASSED [ 37%]
+tests/integration/test_producer_kafka.py::test_registry_rejects_breaking_change PASSED [ 50%]
+tests/integration/test_serving.py::test_every_kafka_message_was_parsed PASSED [ 62%]
+tests/integration/test_serving.py::test_trades_and_quotes_keep_arriving_for_every_symbol PASSED [ 75%]
+tests/integration/test_serving.py::test_gold_copies_have_one_row_per_window_with_final PASSED [ 87%]
+tests/integration/test_serving.py::test_live_view_shows_the_current_minutes PASSED [100%]
+====================== 8 passed, 101 deselected in 20.67s ======================
+[ 1116.614784] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask
+1722.89
+              total        used        free      shared  buff/cache   available
+Mem:           7837        6792         137          31         909         815
+Swap:          1024        1024           0
+spark_query_batch_duration_seconds_count{query="bronze_quotes"} 55.0
+spark_query_batch_duration_seconds_sum{query="bronze_quotes"} 40.33099999999998
+spark_query_batch_duration_seconds_count{query="bronze_trades"} 55.0
+spark_query_batch_duration_seconds_sum{query="bronze_trades"} 58.14099999999999
+spark_query_batch_duration_seconds_count{query="silver_trades"} 55.0
+spark_query_batch_duration_seconds_sum{query="silver_trades"} 67.138
+spark_query_batch_duration_seconds_count{query="silver_quotes"} 55.0
+spark_query_batch_duration_seconds_sum{query="silver_quotes"} 73.24000000000002
+spark_query_batch_duration_seconds_count{query="gold_quotes"} 19.0
+spark_query_batch_duration_seconds_sum{query="gold_quotes"} 35.21000000000001
+spark_query_batch_duration_seconds_count{query="gold_trades"} 19.0
+spark_query_batch_duration_seconds_sum{query="gold_trades"} 56.30299999999999
+# HELP gold_final_window_revisions_total Final gold windows whose values changed later (late data, replays with new rows)
+# TYPE gold_final_window_revisions_total counter
+gold_final_window_revisions_total{query="gold_quotes"} 0.0
+gold_final_window_revisions_total{query="gold_trades"} 0.0
+# HELP gold_final_window_revisions_created Final gold windows whose values changed later (late data, replays with new rows)
+# TYPE gold_final_window_revisions_created gauge
+gold_final_window_revisions_created{query="gold_quotes"} 1.797926161750518e+09
+gold_final_window_revisions_created{query="gold_trades"} 1.7979261632365837e+09
+gold_anomalies_total{query="gold_trades"} 31.0
+== 2026-12-22T08:04:57Z

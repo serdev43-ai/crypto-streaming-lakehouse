@@ -4,6 +4,19 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Phase 4 — gold and serving (2026-12-22)
+- Gold tables `ohlcv_1m`, `ohlcv_5m`, `spread_1m`, `anomalies_1m`: each micro-batch recomputes the windows it touched from silver and MERGEs them; no state store (ADR 0008). Final windows, late revisions counted in `gold_final_window_revisions_total`.
+- `make reaggregate`: the same functions for a time range.
+- ClickHouse 26.8 LTS: Kafka engine for trades and quotes, idempotent gold copies from Spark, live candle view (ADR 0009).
+- `make verify-gold`, `make verify-serving`, `make e2e-latency`; integration tests for the serving layer.
+- Measured: exchange → ClickHouse p50 1.09 s / p95 2.06 s, exchange → silver p50 15.7 s / p95 20.3 s. Trades per minute agree on both paths: 7 390 of 7 390 symbol-minutes, 2.87 M trades. RAM ≈ 3.1 GiB of 6.6 GiB limits.
+- Known gaps: anomaly rows are not rescored when a candle is revised, and the spread rule is noisy in the first hour of history.
+- Fixed, found by comparing the two paths on live data:
+  - gold read stale silver metadata (per-session Iceberg cache) and lost trades;
+  - windows that no later batch touched never became final;
+  - a power loss lost rows whose offsets were already committed: fsync is now on in the Redpanda topics and ClickHouse tables, and `make ch-replay` re-reads a range.
+- Fixed, memory: catalog Postgres was OOM-killed at ~4 900 snapshots per table, so the driver expires snapshots hourly. The Spark container hit its own limit, so gold no longer starts Python workers and the heap is 1400m.
+
 ### Phase 3 — lakehouse bronze/silver (2026-12-19)
 - Garage v2.6.0 (S3) and Lakekeeper v0.15.3 on Postgres (Iceberg REST catalog, remote signing). `catalog-init` creates the warehouse idempotently. MinIO's Docker Hub repo is gone, so Garage is used instead (ADR 0006).
 - Spark image: Python 3.12 + JRE 21 + PySpark 4.1.4 from `uv.lock` and seven sha256-pinned connector jars (Iceberg 1.12.0). The official Spark image ships Python 3.10 (ADR 0002).

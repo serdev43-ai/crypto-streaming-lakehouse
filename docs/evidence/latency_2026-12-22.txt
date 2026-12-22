@@ -1,0 +1,5 @@
+e2e latency, last 5 min, measured 2026-12-22 08:04:07 UTC
+exchange -> producer          n=   21168  p50=109 ms  p95=113 ms  p99=121 ms
+exchange -> ClickHouse trades n=   21168  p50=1,089 ms  p95=2,060 ms  p99=2,146 ms
+window end -> final candle    n=      74  p50=60,154 ms  p95=60,228 ms  p99=60,228 ms (upper bound)
+exchange -> Iceberg silver    n=   20695  p50=15,724 ms  p95=20,329 ms  p99=20,767 ms

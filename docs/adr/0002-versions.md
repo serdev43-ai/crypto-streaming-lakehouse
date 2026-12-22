@@ -66,6 +66,7 @@ The brief assumed 10–12 GB for Docker. With 7.65 GiB the `lite` profile target
 | dxflrs/garage | v2.6.0 | yes (multi-arch) | Docker Hub, 2026-12-18 | S3-compatible object store (ADR 0006) |
 | quay.io/lakekeeper/catalog | v0.15.3 | yes (multi-arch) | quay.io, 2026-12-18 | Iceberg REST catalog (ADR 0006) |
 | postgres | 17.7-alpine | yes (multi-arch) | Docker Hub, 2026-12-18 | Lakekeeper state |
+| clickhouse/clickhouse-server | 26.8.70.13 | yes (multi-arch) | Docker Hub, 2026-12-20 | serving layer (ADR 0009). LTS on purpose; the newest stable was 26.12.1 |
 
 ## Spark ↔ Iceberg matrix (Phase 3)
 
@@ -87,7 +88,9 @@ Findings (2026-12-18):
 - Pulling `ghcr.io/astral-sh/uv` hung repeatedly on this host; the Spark image installs `uv==0.14.0` with pip instead (same version as the producer image).
 - `ADD <url>` writes files as `root:root 0600`; the jars are copied into the runtime stage with `--chmod=755` or Spark (running as uid 10001) cannot read them and fails with `ClassNotFoundException: org.apache.iceberg.spark.SparkCatalog`.
 
-ClickHouse, Grafana and Prometheus follow in Phases 4–6.
+Phase 4 adds `clickhouse-connect` 1.14.0 (HTTP client for the gold sink) to the Spark image.
+
+Grafana and Prometheus follow in Phase 6.
 
 ## Consequences
 - Upgrades are deliberate: bump, run `make lint test test-int`, update this table.
