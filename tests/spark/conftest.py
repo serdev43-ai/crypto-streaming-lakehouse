@@ -42,6 +42,7 @@ def spark(settings: Settings, tmp_path_factory: pytest.TempPathFactory) -> Itera
             "spark.sql.catalog.lake.type": "hadoop",
             "spark.sql.catalog.lake.warehouse": f"file://{warehouse}",
             "spark.sql.catalog.lake.io-impl": "org.apache.iceberg.hadoop.HadoopFileIO",
+            "spark.sql.catalog.lake.rest-catalog-purge": "false",  # REST catalogs only
             "spark.ui.enabled": "false",
             "spark.sql.shuffle.partitions": "2",
         },

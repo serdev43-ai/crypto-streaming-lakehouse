@@ -29,6 +29,9 @@ def catalog_conf(settings: Settings) -> dict[str, str]:
         # metadata separately. With the cache on, gold recomputed windows from an old
         # silver.trades snapshot and lost trades (2026-12-22, ADR 0008).
         f"{prefix}.cache-enabled": "false",
+        # DROP ... PURGE: Lakekeeper deletes the files. Spark cannot do it itself, because the
+        # catalog no longer signs its requests once the table is dropped.
+        f"{prefix}.rest-catalog-purge": "true",
     }
 
 

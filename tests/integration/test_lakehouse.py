@@ -19,7 +19,13 @@ CATALOG = "http://localhost:8181/catalog"
 WAREHOUSE = "lakehouse"
 METRICS = "http://localhost:8001/metrics"
 # Silver first: silver is built from bronze, so reading bronze second can only make it newer.
-TABLES = ("silver.trades", "silver.quotes", "bronze.trades_raw", "bronze.quotes_raw")
+TABLES = (
+    "silver.trades",
+    "silver.quotes",
+    "bronze.trades_raw",
+    "bronze.trades_dump",
+    "bronze.quotes_raw",
+)
 
 
 def _reachable(host: str, port: int) -> bool:
@@ -76,7 +82,9 @@ def test_bronze_and_silver_grow_and_bronze_is_never_behind() -> None:
     assert later["silver.quotes"] > first["silver.quotes"]
     # Silver is built from bronze, so it never holds more rows (decode failures and DQ rejects
     # only make it smaller). TABLES reads silver first, so bronze is never the older snapshot.
-    assert later["silver.trades"] <= later["bronze.trades_raw"]
+    # Trades have a second bronze table, the daily dumps loaded by `make backfill`.
+    bronze_trades = later["bronze.trades_raw"] + later["bronze.trades_dump"]
+    assert later["silver.trades"] <= bronze_trades
     assert later["silver.quotes"] <= later["bronze.quotes_raw"]
 
 
