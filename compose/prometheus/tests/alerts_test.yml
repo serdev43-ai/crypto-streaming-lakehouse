@@ -1,0 +1,168 @@
+# promtool test rules (`make test-alerts`). Every alert has a case where it fires and one where it
+# must stay silent.
+rule_files:
+  - ../rules/lag.yml
+  - ../rules/alerts.yml
+evaluation_interval: 15s
+
+tests:
+  - name: healthy pipeline raises nothing
+    interval: 15s
+    input_series:
+      - {series: 'up{job="producer"}', values: "1x80"}
+      - {series: 'up{job="spark-streaming"}', values: "1x80"}
+      - {series: 'up{job="redpanda"}', values: "1x80"}
+      - {series: 'producer_ws_connected', values: "1x80"}
+      - {series: 'producer_last_message_age_seconds{symbol="atomusdt"}', values: "10x80"}
+      - {series: 'redpanda_kafka_max_offset{topic="md.dlq.v1",partition="0"}', values: "7x80"}
+      - {series: 'spark_query_active{query="gold_trades"}', values: "1x80"}
+      - {series: 'spark_query_last_progress_timestamp_seconds{query="gold_trades"}', values: "0+15x80"}
+      - {series: 'gold_watermark_timestamp_seconds{query="gold_trades"}', values: "-110+15x80"}
+      - {series: 'dq_check_ok{check="freshness"}', values: "1x80"}
+      - {series: 'dq_last_run_timestamp_seconds', values: "0x80"}
+      - {series: 'batch_step_exit_code{schedule="hourly",step="maintenance"}', values: "0x80"}
+      - {series: 'batch_step_exit_code{schedule="dq",step="dq"}', values: "1x80"}
+      - {series: 'host_disk_free_bytes', values: "20000000000x80"}
+      - {series: 'docker_vm_memory_available_bytes', values: "2000000000x80"}
+      - {series: 'garage_local_disk_avail{volume="data"}', values: "50x80"}
+      - {series: 'garage_local_disk_total{volume="data"}', values: "100x80"}
+    promql_expr_test:
+      - {expr: "count(ALERTS) or vector(0)", eval_time: 15m, exp_samples: [{labels: "{}", value: 0}]}
+
+  - name: producer container stopped
+    interval: 15s
+    input_series:
+      - {series: 'up{job="producer"}', values: "1 1 1 1 0x20"}
+      # The gauges of a stopped producer disappear; per-symbol alerts must not fire.
+      - {series: 'producer_ws_connected', values: "1 1 1 1 stale"}
+      - {series: 'producer_last_message_age_seconds{symbol="atomusdt"}', values: "1 1 1 1 stale"}
+    alert_rule_test:
+      - {alertname: ProducerDisconnected, eval_time: 1m45s, exp_alerts: []}   # down for 45 s
+      - alertname: ProducerDisconnected
+        eval_time: 2m
+        exp_alerts: [{exp_labels: {severity: critical, job: producer}, exp_annotations: {summary: "No live connection to Binance", description: "Quotes of this period are lost. Trades come back with the daily dump."}}]
+      - {alertname: NoTradesForSymbol, eval_time: 5m, exp_alerts: []}
+
+  - name: connection lost while the producer runs, all symbols silent
+    interval: 15s
+    input_series:
+      - {series: 'up{job="producer"}', values: "1x40"}
+      - {series: 'producer_ws_connected', values: "0x40"}
+      - {series: 'producer_last_message_age_seconds{symbol="atomusdt"}', values: "0+15x40"}
+    alert_rule_test:
+      - alertname: ProducerDisconnected
+        eval_time: 5m
+        exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: "No live connection to Binance", description: "Quotes of this period are lost. Trades come back with the daily dump."}}]
+      - {alertname: NoTradesForSymbol, eval_time: 5m, exp_alerts: []}
+
+  - name: one symbol silent, connection fine
+    interval: 15s
+    input_series:
+      - {series: 'producer_ws_connected', values: "1x40"}
+      - {series: 'producer_last_message_age_seconds{symbol="atomusdt"}', values: "0+15x40"}
+      - {series: 'producer_last_message_age_seconds{symbol="btcusdt"}', values: "0x40"}
+    alert_rule_test:
+      - {alertname: NoTradesForSymbol, eval_time: 2m, exp_alerts: []}
+      - alertname: NoTradesForSymbol
+        eval_time: 3m
+        exp_alerts: [{exp_labels: {severity: warning, symbol: atomusdt}, exp_annotations: {summary: "atomusdt: no message for 3m 0s"}}]
+
+  - name: a record in the dead-letter topic
+    interval: 15s
+    input_series:
+      - {series: 'redpanda_kafka_max_offset{topic="md.dlq.v1",partition="0"}', values: "0x8 3x80"}
+    alert_rule_test:
+      - alertname: DLQRateHigh
+        eval_time: 5m
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: "3 records went to the dead-letter topic in 10 minutes"}}]
+      - {alertname: DLQRateHigh, eval_time: 15m, exp_alerts: []}   # clears by itself
+
+  - name: a query hangs, another one keeps running
+    interval: 15s
+    input_series:
+      - {series: 'up{job="spark-streaming"}', values: "1x40"}
+      - {series: 'spark_query_active{query="silver_trades"}', values: "1x40"}
+      - {series: 'spark_query_last_progress_timestamp_seconds{query="silver_trades"}', values: "0x40"}
+      - {series: 'spark_query_last_progress_timestamp_seconds{query="gold_trades"}', values: "0+15x40"}
+    alert_rule_test:
+      - {alertname: StreamingQueryDown, eval_time: 2m, exp_alerts: []}
+      - alertname: StreamingQueryDown
+        eval_time: 3m
+        exp_alerts: [{exp_labels: {severity: critical, query: silver_trades}, exp_annotations: {summary: "Streaming query silver_trades makes no progress"}}]
+
+  - name: spark hangs and falls behind, clickhouse keeps up
+    interval: 15s
+    # Constant values: rule groups run in no fixed order, so the alert may see the lag of one
+    # evaluation earlier.
+    input_series:
+      - {series: 'redpanda_kafka_max_offset{topic="t",partition="0"}', values: "80100x60"}
+      - {series: 'redpanda_kafka_max_offset{topic="t",partition="1"}', values: "5x60"}
+      - {series: 'spark_query_kafka_next_offset{query="bronze_t",topic="t",partition="0"}', values: "100x60"}
+      - {series: 'spark_query_kafka_next_offset{query="bronze_t",topic="t",partition="1"}', values: "5x60"}
+      - {series: 'redpanda_kafka_consumer_group_committed_offset{group="ch-serving-t",topic="t",partition="0"}', values: "80200x60"}
+    promql_expr_test:
+      - expr: csl:kafka_lag_messages
+        eval_time: 1m
+        exp_samples:
+          - {labels: 'csl:kafka_lag_messages{consumer="spark/bronze_t",topic="t"}', value: 80000}
+          - {labels: 'csl:kafka_lag_messages{consumer="clickhouse/t",topic="t"}', value: 0}
+    alert_rule_test:
+      - {alertname: ConsumerLagHigh, eval_time: 4m, exp_alerts: []}
+      - alertname: ConsumerLagHigh
+        eval_time: 7m
+        exp_alerts: [{exp_labels: {severity: warning, consumer: spark/bronze_t, topic: t}, exp_annotations: {summary: "spark/bronze_t is 80k messages behind"}}]
+
+  - name: gold stops closing windows
+    interval: 15s
+    input_series:
+      - {series: 'gold_watermark_timestamp_seconds{query="gold_trades"}', values: "0x40"}
+    alert_rule_test:
+      - {alertname: EventTimeDelayHigh, eval_time: 4m, exp_alerts: []}
+      - alertname: EventTimeDelayHigh
+        eval_time: 5m
+        exp_alerts: [{exp_labels: {severity: warning, query: gold_trades}, exp_annotations: {summary: "gold_trades: windows close 5m 0s late"}}]
+
+  - name: batch side
+    interval: 1m
+    input_series:
+      - {series: 'dq_check_ok{check="trade_id_gap_ratio"}', values: "0x40"}
+      - {series: 'dq_last_run_timestamp_seconds', values: "0x40"}
+      - {series: 'batch_step_exit_code{schedule="hourly",step="maintenance"}', values: "1x40"}
+    alert_rule_test:
+      - alertname: DQCheckFailed
+        eval_time: 1m
+        exp_alerts: [{exp_labels: {severity: warning, check: trade_id_gap_ratio}, exp_annotations: {summary: "Data-quality check trade_id_gap_ratio failed"}}]
+      - {alertname: DQCheckStale, eval_time: 30m, exp_alerts: []}
+      - alertname: DQCheckStale
+        eval_time: 31m
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: "Data-quality checks have not run for 31m 0s"}}]
+      - alertname: BatchJobFailed
+        eval_time: 1m
+        exp_alerts: [{exp_labels: {severity: warning, schedule: hourly, step: maintenance}, exp_annotations: {summary: "Batch step hourly/maintenance exited with 1"}}]
+
+  - name: the disk of the laptop fills up (2026-12-22, 14 GB to 1.7 GB in two hours)
+    interval: 1m
+    input_series:
+      - {series: 'host_disk_free_bytes', values: "14000000000 7000000000 1700000000x20"}
+      - {series: 'docker_vm_memory_available_bytes', values: "100000000x20"}
+      - {series: 'garage_local_disk_avail{volume="data"}', values: "10x20"}
+      - {series: 'garage_local_disk_total{volume="data"}', values: "100x20"}
+      - {series: 'up{job="garage"}', values: "0x20"}
+    alert_rule_test:
+      - {alertname: HostDiskLow, eval_time: 0m, exp_alerts: []}
+      - alertname: HostDiskLow
+        eval_time: 1m
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: "6.519GiB left on the host disk"}}]
+      - {alertname: HostDiskCritical, eval_time: 1m, exp_alerts: []}
+      - alertname: HostDiskCritical
+        eval_time: 2m
+        exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: "1.583GiB left on the host disk: free space or run make down"}}]
+      - alertname: VmMemoryLow
+        eval_time: 3m
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: "95.37MiB of memory left in the Docker VM"}}]
+      - alertname: StorageDiskHigh
+        eval_time: 6m
+        exp_alerts: [{exp_labels: {severity: warning, volume: data}, exp_annotations: {summary: "Object storage volume data is more than 85 % full"}}]
+      - alertname: TargetDown
+        eval_time: 3m
+        exp_alerts: [{exp_labels: {severity: warning, job: garage}, exp_annotations: {summary: "Prometheus cannot scrape garage"}}]

@@ -21,6 +21,15 @@
         <queued_max_messages_kbytes>16384</queued_max_messages_kbytes>
     </kafka>
 
+    <!-- Scraped by Prometheus inside the compose network; the port is not published. -->
+    <prometheus>
+        <endpoint>/metrics</endpoint>
+        <port>9363</port>
+        <metrics>true</metrics>
+        <events>true</events>
+        <asynchronous_metrics>false</asynchronous_metrics>
+    </prometheus>
+
     <logger>
         <level>warning</level>
         <console>1</console>

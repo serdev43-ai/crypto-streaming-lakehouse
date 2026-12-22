@@ -1,0 +1,32 @@
+# One lag metric for both kinds of consumer, so panels and the alert do not care who reads Kafka.
+# ClickHouse commits consumer-group offsets. Spark does not: its offsets live in checkpoints, so
+# the driver exports the position (docs/metrics.md). Both are subtracted from the broker's end
+# offset; clamp_min hides the few seconds between two scrapes.
+groups:
+  - name: lag
+    rules:
+      - record: csl:kafka_lag_messages
+        expr: |
+          sum by (consumer, topic) (
+            label_replace(
+              clamp_min(
+                redpanda_kafka_max_offset
+                  - on (topic, partition) group_right ()
+                spark_query_kafka_next_offset,
+                0
+              ),
+              "consumer", "spark/$1", "query", "(.+)"
+            )
+          )
+          or
+          sum by (consumer, topic) (
+            label_replace(
+              clamp_min(
+                redpanda_kafka_max_offset
+                  - on (topic, partition) group_right ()
+                redpanda_kafka_consumer_group_committed_offset,
+                0
+              ),
+              "consumer", "clickhouse/$1", "group", "ch-serving-(.+)"
+            )
+          )

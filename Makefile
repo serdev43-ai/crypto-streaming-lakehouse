@@ -4,6 +4,8 @@ SHELL := /bin/bash
 # --project-directory . makes compose read .env from the repo root and resolve paths from it.
 COMPOSE := docker compose --project-directory . -f compose/docker-compose.yml -p csl
 UV := uv run
+# The image the stack runs, so promtool and the server never differ.
+PROMETHEUS_IMAGE = $(shell awk '/image: prom\/prometheus/ {print $$2}' compose/docker-compose.yml)
 
 SAMPLE_SYMBOLS ?= btcusdt,solusdt,atomusdt
 SAMPLE_SECONDS ?= 90
@@ -46,6 +48,13 @@ test-spark: ## Spark tests inside the Spark image (no Java needed on the host)
 .PHONY: test-int
 test-int: ## Integration tests (needs the compose stack: make up)
 	$(UV) pytest -m integration -v
+
+.PHONY: test-alerts
+test-alerts: ## Prometheus config, rules and alert unit tests (promtool in Docker)
+	docker run --rm --entrypoint sh -v $(CURDIR)/compose/prometheus:/etc/prometheus:ro $(PROMETHEUS_IMAGE) -c \
+		'promtool check rules /etc/prometheus/rules/*.yml && \
+		 promtool check config --syntax-only /etc/prometheus/prometheus.yml && \
+		 promtool test rules /etc/prometheus/tests/*.yml'
 
 .PHONY: record-sample
 record-sample: ## Record live Binance WS messages into tests/fixtures/ws_sample.jsonl

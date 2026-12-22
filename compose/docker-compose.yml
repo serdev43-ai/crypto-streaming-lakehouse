@@ -335,13 +335,57 @@ services:
     # No depends_on: the services it needs are in the lite profile, and compose rejects a
     # dependency on a disabled profile. A job that finds them down fails and runs again later.
 
+  # --- Observability (ADR 0013) ---
+  # Keeps the last values of the batch jobs. In `lite` although `batch` is not: the scrape target
+  # has to exist after a plain `make up`.
   pushgateway:
     <<: *defaults
     image: prom/pushgateway:v1.11.5
-    profiles: [orchestration]
+    profiles: [lite, full, orchestration]
     ports:
       - "9091:9091"
     mem_limit: 64m
+
+  # Free disk space of the host (through the bind mount) and free memory of the Docker VM.
+  host-metrics:
+    <<: *defaults
+    image: csl-producer:dev
+    profiles: [lite, full]
+    command: ["python", "-m", "csl.common.host_metrics", "--path", "/host/disk", "--port", "8002"]
+    volumes:
+      - ./compose/prometheus:/host/disk:ro   # any host directory will do
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/metrics', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  prometheus:
+    <<: *defaults
+    image: prom/prometheus:v3.13.7
+    profiles: [lite, full]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+      - --storage.tsdb.retention.size=512MB
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./compose/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    secrets: [garage_metrics_token]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+secrets:
+  garage_metrics_token:
+    environment: GARAGE_METRICS_TOKEN
 
 volumes:
   redpanda-data:
@@ -352,3 +396,4 @@ volumes:
   catalog-db:
   spark-checkpoints:
   clickhouse-data:
+  prometheus-data:
