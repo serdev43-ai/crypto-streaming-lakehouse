@@ -48,6 +48,14 @@ jobs:
       - run: uv sync --locked
       - run: uv run pre-commit run --all-files --show-diff-on-failure
 
+  alerts:
+    name: prometheus rules (promtool)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-alerts
+
   spark:
     name: spark tests (in the Spark image)
     runs-on: ubuntu-latest

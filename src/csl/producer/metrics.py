@@ -61,7 +61,8 @@ LAST_MESSAGE_AGE = Gauge(
 EXCHANGE_TO_INGEST = Histogram(
     "producer_exchange_to_ingest_latency_seconds",
     "ingest_ts minus exchange event time (E) for trades.",
-    buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30),
+    # Fine steps around 0.1 s, the usual value: quantiles are interpolated inside a bucket.
+    buckets=(0.01, 0.025, 0.05, 0.075, 0.1, 0.11, 0.125, 0.15, 0.2, 0.25, 0.5, 1, 2.5, 5, 10, 30),
 )
 QUEUE_DEPTH = Gauge(
     "producer_queue_depth",
