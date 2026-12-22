@@ -25,6 +25,10 @@ def catalog_conf(settings: Settings) -> dict[str, str]:
         f"{prefix}.warehouse": settings.iceberg_warehouse,
         f"{prefix}.io-impl": "org.apache.iceberg.aws.s3.S3FileIO",
         f"{prefix}.header.X-Iceberg-Access-Delegation": "remote-signing",
+        # Every streaming query runs in its own cloned session, and each clone caches table
+        # metadata separately. With the cache on, gold recomputed windows from an old
+        # silver.trades snapshot and lost trades (2026-12-22, ADR 0008).
+        f"{prefix}.cache-enabled": "false",
     }
 
 
@@ -42,7 +46,7 @@ def spark_conf(settings: Settings, app_name: str) -> dict[str, str]:
         "spark.sql.session.timeZone": "UTC",
         # 6 Kafka partitions; the default 200 shuffle partitions would mean 200 tiny tasks.
         "spark.sql.shuffle.partitions": "6",
-        # Four queries share one driver; FAIR stops a slow MERGE from starving bronze.
+        # Six queries share one driver; FAIR stops a slow MERGE from starving bronze.
         "spark.scheduler.mode": "FAIR",
         "spark.ui.showConsoleProgress": "false",
         "spark.sql.streaming.metricsEnabled": "true",

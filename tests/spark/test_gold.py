@@ -274,3 +274,20 @@ def test_reaggregate_rebuilds_the_same_gold_as_the_stream(
     assert sorted(tables.table(TABLES.ohlcv_1m).select(*cols).collect()) == streamed
     assert tables.table(TABLES.ohlcv_5m).count() == 1
     assert candle(tables, TABLES.ohlcv_1m, "BTCUSDT", T0).is_final
+
+
+def test_gold_sees_silver_rows_committed_by_another_session(
+    tables: SparkSession, settings: Settings
+) -> None:
+    """Live finding: each streaming query runs in its own cloned session with its own Iceberg
+    table cache, so gold recomputed windows from stale silver metadata and lost trades."""
+    one = [("BTCUSDT", 1, "100", "1", at(1), False)]
+    process_trades(write_trades(tables, one), 0, settings, TABLES, now=NOW)  # fills the cache
+
+    silver_session = tables.newSession()
+    write_trades(silver_session, [("BTCUSDT", 2, "105", "1", at(20), False)])
+    batch = tables.createDataFrame([("BTCUSDT", at(20))], "symbol string, trade_time timestamp")
+    process_trades(batch, 1, settings, TABLES, now=NOW)
+
+    c = candle(tables, TABLES.ohlcv_1m, "BTCUSDT", T0)
+    assert (c.trade_count, c.close) == (2, Decimal("105"))
