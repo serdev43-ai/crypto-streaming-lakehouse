@@ -42,7 +42,8 @@ test: ## Unit tests with coverage (no Docker, no network)
 .PHONY: test-spark
 test-spark: ## Spark tests inside the Spark image (no Java needed on the host)
 	docker build -q -f compose/spark/Dockerfile --target test -t csl-spark-test:dev . >/dev/null
-	docker run --rm csl-spark-test:dev pytest -m spark -p no:cacheprovider \
+	@# When the VM runs out of memory the kernel must pick the tests, not the live stream.
+	docker run --rm --oom-score-adj 1000 -e MALLOC_ARENA_MAX=2 csl-spark-test:dev pytest -m spark -p no:cacheprovider \
 		--cov --cov-config=tests/spark/.coveragerc --cov-report=term $(ARGS)
 
 .PHONY: test-int

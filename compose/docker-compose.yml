@@ -329,6 +329,8 @@ services:
       - dump-cache:/data/dump-cache
     # 768m heap + about 700 MiB off-heap (measured) + Python. 1536m was OOM-killed on the third file.
     mem_limit: 1792m
+    # If the whole VM runs out of memory, lose a job that runs again, not the stream.
+    oom_score_adj: 500
     healthcheck:
       test: ["CMD", "pgrep", "-x", "supercronic"]
       interval: 30s

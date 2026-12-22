@@ -25,7 +25,7 @@ def settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
     return Settings(
         _env_file=None,  # type: ignore[call-arg]
         spark_master="local[2]",
-        spark_driver_memory="1g",
+        spark_driver_memory="768m",  # like the batch jobs: the tests run next to the live stack
         spark_checkpoint_dir=str(tmp_path_factory.mktemp("checkpoints")),
         # The recorded fixture is from 2026-12-18; keep it valid however old it gets.
         dq_max_trade_age_s=100 * 365 * 24 * 3600,
