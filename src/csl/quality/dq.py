@@ -114,14 +114,17 @@ def build_checks(settings: Settings, now: datetime) -> list[DqCheck]:
             _duplicates(candles, "symbol, window_start", "window_start", day_lo, current),
             0,
         ),
-        # Trade ids are contiguous per symbol, so max - min + 1 is how many there should be.
+        # Trade ids are contiguous per symbol. Counting from the last id before the hour, not from
+        # the first id inside it, also catches an outage at the start of the hour.
         DqCheck(
             "trade_id_gap_ratio",
             "silver.trades",
             "SELECT CAST(1 - sum(n) / sum(expected) AS DOUBLE) AS observed, "
             "concat(sum(expected - n), ' of ', sum(expected), ' ids missing') AS detail "
-            "FROM (SELECT count(*) AS n, max(trade_id) - min(trade_id) + 1 AS expected "
-            f"FROM {trades} WHERE trade_time >= {lo} AND trade_time < {hi} GROUP BY symbol)",
+            f"FROM (SELECT count_if(trade_time >= {lo}) AS n, max(trade_id) - "
+            f"coalesce(max(trade_id) FILTER (WHERE trade_time < {lo}), min(trade_id) - 1) "
+            f"AS expected FROM {trades} WHERE trade_time >= {day_lo} AND trade_time < {hi} "
+            f"GROUP BY symbol HAVING count_if(trade_time >= {lo}) > 0)",
             0.001,
         ),
         DqCheck(

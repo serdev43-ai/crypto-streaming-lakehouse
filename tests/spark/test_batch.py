@@ -208,6 +208,20 @@ def test_dq_passes_on_clean_data_and_fails_on_a_planted_duplicate(
     assert saved["invalid_trades"] == "pass"
 
 
+def test_dq_sees_an_outage_at_the_start_of_the_hour(
+    tables: SparkSession, settings: Settings
+) -> None:
+    """Ids 1-9 at 11:59, then nothing until 12:30. Inside the hour the ids have no hole."""
+    now = datetime(2026, 12, 18, 13, 6, tzinfo=UTC)
+    before = [("BTCUSDT", i, "100", "1", at(-60), False) for i in range(1, 10)]
+    after = [("BTCUSDT", i, "100", "1", at(1800), False) for i in range(20, 30)]
+    write_trades(tables, before + after)
+    checks = [c for c in dq.build_checks(settings, now) if c.name == "trade_id_gap_ratio"]
+    (result,) = dq.run_checks(tables, checks)
+    assert not result.ok
+    assert result.detail == "10 of 20 ids missing"
+
+
 def test_every_dq_statement_runs_on_empty_tables(tables: SparkSession, settings: Settings) -> None:
     results = dq.run_checks(tables, dq.build_checks(settings, datetime.now(UTC)))
     assert [r.check.name for r in results if r.error] == []
