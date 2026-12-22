@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from datetime import UTC, datetime
+from functools import partial
 from types import FrameType
 from typing import TYPE_CHECKING
 
@@ -62,22 +63,27 @@ def expire(spark: SparkSession, settings: Settings) -> None:
     )
 
 
-def last_epoch(spark: SparkSession, table: str) -> int | None:
-    """Highest micro-batch id the Iceberg streaming sink has committed to this table."""
-    row = spark.sql(
-        "SELECT max(CAST(summary['spark.sql.streaming.epochId'] AS BIGINT)) AS e "
-        f"FROM {table}.snapshots"
-    ).first()
-    return None if row is None or row["e"] is None else int(row["e"])
+def bronze_ends(spark: SparkSession, table: str, before: dict[str, int]) -> dict[str, int]:
+    """Next Kafka offset per partition for rows at or past `before` in a bronze table."""
+    newer = " OR ".join(
+        f"(kafka_partition = {int(p)} AND kafka_offset >= {int(o)})" for p, o in before.items()
+    )
+    rows = spark.sql(
+        "SELECT kafka_partition AS p, max(kafka_offset) + 1 AS next "
+        f"FROM {table} WHERE {newer} GROUP BY kafka_partition"
+    ).collect()
+    return {str(r["p"]): int(r["next"]) for r in rows}
 
 
 def repair_checkpoints(spark: SparkSession, settings: Settings) -> None:
-    """Before the queries start: undo what a power loss does to the newest offset files."""
+    """Before the queries start: undo what a disk failure does to the newest checkpoint files."""
     cat, root = settings.iceberg_catalog, settings.spark_checkpoint_dir
     for query, table in (("bronze_trades", "trades_raw"), ("bronze_quotes", "quotes_raw")):
-        checkpoints.repair_torn_offsets(root, query, last_epoch(spark, f"{cat}.bronze.{table}"))
+        checkpoints.repair_torn_batch(
+            root, query, partial(bronze_ends, spark, f"{cat}.bronze.{table}")
+        )
     for query in checkpoints.READERS.values():
-        checkpoints.repair_torn_offsets(root, query)
+        checkpoints.repair_torn_batch(root, query)
 
 
 def run(settings: Settings) -> int:

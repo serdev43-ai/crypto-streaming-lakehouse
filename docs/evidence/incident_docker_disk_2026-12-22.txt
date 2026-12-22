@@ -1,0 +1,41 @@
+# Incident: the Mac's disk filled up three times in one day; Docker's disk went read-only each time
+# 2026-12-22, during Phase 5. Output is copied from the real commands and logs, trimmed.
+
+## Times (UTC, first kernel error in Docker's VM log)
+09:28  before the first Phase 5 live run; macOS swap had grown to about 7 GB
+10:50  after four Spark image builds in an hour, each leaving more than 1 GB of build cache
+       [kmsg] I/O error, dev vda, sector 175021016 op 0x1:(WRITE)
+       [kmsg] Aborting journal on device vda1-8.
+11:49  free space on the Mac dropped again; another application was writing its cache
+       [kmsg] JBD2: I/O error when updating journal superblock for vda1-8.
+Each time every container kept "running" on a read-only disk until Docker Desktop was restarted.
+
+## Damage
+09:28 and 10:50  newest offset files of four queries had 0 bytes; the batches had not been written.
+11:49            newest offset AND commit files had 0 bytes, and the bronze batches had been written:
+    bronze_trades  offsets/10358 0   commits/10358 0
+    bronze_quotes  offsets/10413 0   commits/10413 0
+    silver_trades  offsets/10256 0   commits/10256 0
+    silver_quotes  offsets/10194 0   commits/10194 0
+  The driver refused to start: "bronze_trades: batch 10358 committed but its offsets are empty".
+ClickHouse, 09:28: one broken merged part in md.quotes, two in md.quotes_latest.
+
+## Repair by the driver at 13:34 (ADR 0011)
+{"query": "bronze_trades", "batch_id": 10358, "ends": {"0": 3462671, "1": 0, "2": 1684009, "3": 6074493, "4": 428153, "5": 500062}, "event": "torn_batch_restored"}
+{"query": "bronze_quotes", "batch_id": 10413, "ends": {"0": 16095193, "1": 0, "2": 9446594, "3": 24811744, "4": 2527892, "5": 3156173}, "event": "torn_batch_restored"}
+{"query": "silver_trades", "batch_id": 10256, "event": "torn_batch_replanned"}
+{"query": "silver_quotes", "batch_id": 10194, "event": "torn_batch_replanned"}
+
+## Check across the repaired batches, 13:36 (rows = distinct offsets = offset span: no duplicate, no hole)
+bronze.trades_raw  p0 52195 = 52195 = 52195   p2 28395 = 28395 = 28395   p3 52090 = 52090 = 52090
+                   p4 21457 = 21457 = 21457   p5 22241 = 22241 = 22241
+bronze.quotes_raw  p0 109542 = 109542 = 109542   p2 67445 = 67445 = 67445   p3 148523 = 148523 = 148523
+                   p4 27298 = 27298 = 27298   p5 33105 = 33105 = 33105
+silver since 11:30 trades 158975 rows / 158975 keys, quotes 664781 rows / 664781 keys
+
+## Not recoverable from Kafka
+While the disk was read-only the producer could not write: about 09:28-10:34, 10:50-10:52 and 11:49-13:27.
+Trades of these periods come from the daily dump on 2026-12-23. Quotes have no dumps; the holes stay.
+
+## Prevention
+The Spark image keeps its 1.1 GB of dependencies in a layer that does not change with the code (compose/spark/Dockerfile).

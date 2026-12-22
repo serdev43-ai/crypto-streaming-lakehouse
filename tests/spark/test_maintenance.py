@@ -10,6 +10,7 @@ from pyspark.sql import DataFrame, SparkSession
 
 from csl.batch import maintenance
 from csl.batch.lakehouse_trim import RETAIN_LAST_SNAPSHOTS
+from csl.streaming.app import bronze_ends
 from csl.streaming.silver import incremental_stream
 
 pytestmark = pytest.mark.spark
@@ -108,3 +109,13 @@ def test_silver_is_compacted_with_its_sort_order(tables: SparkSession, tmp_path:
     rows = [(r.symbol, r.trade_id) for r in spark.table("lake.silver.trades").collect()]
     assert maintenance.file_stats(spark, "lake.silver.trades").files == 1
     assert rows == sorted(rows)
+
+
+def test_bronze_knows_the_kafka_offsets_of_a_batch_whose_checkpoint_was_lost(
+    tables: SparkSession,
+) -> None:
+    for offset in (498, 499, 500, 501):
+        _append(tables, offset)
+    # Partition 0 got two records after the last known offset 500; partition 1 got none.
+    assert bronze_ends(tables, TABLE, {"0": 500, "1": 7}) == {"0": 502}
+    assert bronze_ends(tables, TABLE, {"0": 502, "1": 7}) == {}
