@@ -273,6 +273,9 @@ services:
       ICEBERG_REST_URI: http://lakekeeper:8181/catalog
       SPARK_CHECKPOINT_DIR: /data/checkpoints
       CLICKHOUSE_HOST: clickhouse
+      # glibc keeps one malloc arena per thread by default; the JVM's native memory then grows
+      # by hundreds of MiB and the container is OOM-killed.
+      MALLOC_ARENA_MAX: "2"
       CLICKHOUSE_HTTP_PORT: "8123"
     ports:
       - "4040:4040"   # Spark UI

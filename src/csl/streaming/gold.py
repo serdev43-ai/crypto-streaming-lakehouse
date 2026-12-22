@@ -24,6 +24,7 @@ failure fails the batch, Spark retries it, and the retry rewrites identical Iceb
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -75,11 +76,11 @@ SPREAD_VALUES = [
     "last_mid",
 ]
 ANOMALY_SCHEMA = (
-    "symbol string, window_start timestamp, close decimal(28,8), log_return double, "
-    "return_z double, volume decimal(38,8), median_volume double, volume_ratio double, "
-    "spread_bps double, spread_p99_bps double, history_candles int, is_price_anomaly boolean, "
-    "is_volume_anomaly boolean, is_spread_anomaly boolean, is_anomaly boolean, "
-    "updated_at timestamp"
+    "symbol:string, window_start:timestamp, close:decimal(28,8), log_return:double, "
+    "return_z:double, volume:decimal(38,8), median_volume:double, volume_ratio:double, "
+    "spread_bps:double, spread_p99_bps:double, history_candles:int, is_price_anomaly:boolean, "
+    "is_volume_anomaly:boolean, is_spread_anomaly:boolean, is_anomaly:boolean, "
+    "updated_at:timestamp"
 )
 
 
@@ -193,6 +194,19 @@ class MergeResult:
     closed: int = 0
 
 
+def local_frame(spark: SparkSession, rows: list[dict[str, Any]], struct: str) -> DataFrame:
+    """A few driver-side rows as a DataFrame, parsed by the JVM from one JSON literal.
+
+    `createDataFrame(list)` sends the rows through Python worker processes; five of them
+    (250 MiB) pushed the container over its memory limit. Decimals and timestamps travel as
+    strings, so nothing passes through float."""
+    payload = json.dumps(rows, default=str)
+    return spark.sql(
+        f"SELECT inline(from_json(:rows, 'array<{struct}>', map('mode', 'FAILFAST')))",
+        args={"rows": payload},
+    )
+
+
 def merge_windows(
     spark: SparkSession,
     source: DataFrame,
@@ -250,9 +264,7 @@ def merge_windows(
     if rows:
         view = target.replace(".", "_") + "_src"
         schema = upsert.drop("_revised").schema
-        spark.createDataFrame([tuple(r.values()) for r in rows], schema).createOrReplaceTempView(
-            view
-        )
+        local_frame(spark, rows, schema.simpleString()).createOrReplaceTempView(view)
         spark.sql(
             f"MERGE INTO {target} t USING {view} s "
             "ON t.symbol = s.symbol AND t.window_start = s.window_start "
@@ -451,7 +463,7 @@ def evaluate_anomalies(
             )
     if out:
         view = "gold_anomalies_src"
-        spark.createDataFrame(out, ANOMALY_SCHEMA).createOrReplaceTempView(view)
+        local_frame(spark, out, f"struct<{ANOMALY_SCHEMA}>").createOrReplaceTempView(view)
         spark.sql(
             f"MERGE INTO {tables.anomalies_1m} t USING {view} s "
             "ON t.symbol = s.symbol AND t.window_start = s.window_start "

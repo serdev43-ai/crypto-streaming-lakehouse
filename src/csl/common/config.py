@@ -78,7 +78,7 @@ class Settings(BaseSettings):
 
     # --- Spark Structured Streaming ---
     spark_master: str = "local[4]"
-    spark_driver_memory: str = "1600m"
+    spark_driver_memory: str = "1400m"
     spark_extra_jars: str = "/opt/spark-jars"  # connector jars baked into the Spark image
     spark_trigger_seconds: int = Field(default=10, ge=1)
     # 100k (not 200k) keeps the catch-up peak below the 2.5 GiB container limit with six queries.
