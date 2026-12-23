@@ -124,6 +124,13 @@ drill-proof: ## No loss, no duplicates from Kafka to ClickHouse: make drill-proo
 	@set -o pipefail; docker exec csl-batch-1 flock /tmp/csl-batch.lock \
 		python -m csl.quality.drill_proof --from $(FROM) --to $(TO) 2>&1 | $(QUALITY_FILTER)
 
+DRILLS = kill-spark broker-restart store-down ws-chaos poison-pill schema-break
+.PHONY: drills $(addprefix drill-,$(DRILLS))
+drills: ## List the failure drills (make drill-kill-spark, ...); each writes docs/evidence/drill_*.md
+	@printf 'make drill-%s\n' $(DRILLS)
+$(addprefix drill-,$(DRILLS)): drill-%:
+	$(UV) python scripts/drills.py $*
+
 .PHONY: glue-tables
 glue-tables: ## Regenerate the Glue table list for Terraform from sql/iceberg_ddl
 	$(UV) python scripts/glue_tables.py
