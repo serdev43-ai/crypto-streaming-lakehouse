@@ -1,4 +1,4 @@
-PLAN-ONLY, для apply нужен настоящий аккаунт AWS с картой.
+PLAN-ONLY. A real apply needs an AWS account with a payment card.
 make tf-plan, 2026-12-23 08:37:52 UTC, Terraform v1.17.3, provider hashicorp/aws 6.75.0, no AWS credentials
 
 terraform -chdir=infra/terraform/envs/aws-plan-only init -input=false >/dev/null
