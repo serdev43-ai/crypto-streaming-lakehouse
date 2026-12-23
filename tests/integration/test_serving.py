@@ -13,6 +13,7 @@ import httpx
 import pytest
 
 from csl.common.config import get_settings
+from csl.quality.verify_serving import KAFKA_ERRORS
 
 pytestmark = pytest.mark.integration
 
@@ -42,7 +43,7 @@ def _stack_up() -> None:
 
 
 def test_every_kafka_message_was_parsed() -> None:
-    assert _query("SELECT count() FROM md.kafka_errors") == [["0"]]
+    assert _query(KAFKA_ERRORS)[0][0] == "0"
 
 
 def test_trades_and_quotes_keep_arriving_for_every_symbol() -> None:

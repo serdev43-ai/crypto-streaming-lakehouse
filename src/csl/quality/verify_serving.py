@@ -1,6 +1,6 @@
 """`make verify-serving`: does ClickHouse agree with the lakehouse?
 
-1. md.kafka_errors is empty (every Kafka message parsed).
+1. md.kafka_errors is empty (every Kafka message parsed), apart from messages sent by a drill.
 2. md.trades FINAL has rows for every symbol in the last hour.
 3. md.ohlcv_1m FINAL equals Iceberg gold.ohlcv_1m for final windows that closed 5-65 minutes
    ago (the 5 minutes give the gold sink time to deliver).
@@ -29,6 +29,13 @@ FIELDS = ("open", "high", "low", "close", "volume", "trade_count")
 SETTLE = timedelta(minutes=5)
 SPAN = timedelta(hours=1)
 
+# `make drill-poison-pill` puts this text into every bad message it sends.
+DRILL_MARK = "csl-drill"
+KAFKA_ERRORS = (
+    f"SELECT countIf(position(raw_message, '{DRILL_MARK}') = 0), "
+    f"countIf(position(raw_message, '{DRILL_MARK}') > 0) FROM md.kafka_errors"
+)
+
 Keyed = dict[tuple[str, int], dict[str, Any]]
 
 
@@ -51,8 +58,9 @@ def checks(
 ) -> list[Check]:
     lo, hi = bounds(now or datetime.now(UTC))
     out: list[Check] = []
-    errors = int(client.query("SELECT count() FROM md.kafka_errors").result_rows[0][0])
-    out.append(Check("md.kafka_errors empty", errors == 0, f"{errors} rows"))
+    errors, drills = client.query(KAFKA_ERRORS).result_rows[0]
+    detail = f"{errors} rows" + (f" ({drills} more from drills)" if drills else "")
+    out.append(Check("md.kafka_errors empty", errors == 0, detail))
 
     seen = client.query(
         "SELECT DISTINCT symbol FROM md.trades FINAL WHERE trade_time >= now() - INTERVAL 1 HOUR"

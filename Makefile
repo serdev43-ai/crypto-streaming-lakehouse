@@ -114,6 +114,16 @@ reconcile: ## Compare gold with the official 1m klines: make reconcile DATE=2026
 dq: ## Data-quality checks: pass/fail table, results in gold.dq_results (exit 1 on FAIL)
 	@set -o pipefail; $(BATCH_RUN) python -m csl.quality.dq 2>&1 | $(QUALITY_FILTER)
 
+.PHONY: dlq-redrive
+dlq-redrive: ## Show what can be sent back from the dead-letter topic; APPLY=1 sends it (ARGS="--stage spark")
+	$(UV) python -m csl.batch.dlq_redrive $(if $(APPLY),--apply) $(ARGS)
+
+# Runs in the batch container, under the lock of the scheduled jobs (needs `make up-batch`).
+.PHONY: drill-proof
+drill-proof: ## No loss, no duplicates from Kafka to ClickHouse: make drill-proof FROM=2026-12-23T08:00 TO=2026-12-23T08:12
+	@set -o pipefail; docker exec csl-batch-1 flock /tmp/csl-batch.lock \
+		python -m csl.quality.drill_proof --from $(FROM) --to $(TO) 2>&1 | $(QUALITY_FILTER)
+
 .PHONY: demo-time-travel
 demo-time-travel: ## Iceberg time travel and rollback on a throw-away copy
 	@set -o pipefail; $(BATCH_RUN) python -m csl.batch.demos time-travel 2>&1 | $(QUALITY_FILTER) \
