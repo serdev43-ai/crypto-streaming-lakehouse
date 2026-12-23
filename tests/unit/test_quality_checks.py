@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from csl.quality.checks import Check, diff_rows, missing_symbols, report
 from csl.quality.latency import fmt_ms
-from csl.quality.verify_serving import bounds
+from csl.quality.verify_serving import bounds, without_dump
 
 
 def test_report_fails_when_any_check_fails() -> None:
@@ -37,3 +37,16 @@ def test_serving_bounds_are_minute_aligned_and_settled() -> None:
 
 def test_fmt_ms_handles_missing_values() -> None:
     assert fmt_ms([12.4, 1500.0, None]) == "p50=12 ms  p95=1,500 ms  p99=n/a"
+
+
+def test_dump_trades_are_taken_off_before_comparing_with_clickhouse() -> None:
+    gold = {
+        ("BTCUSDT", 0): {"trade_count": 5},
+        ("BTCUSDT", 60): {"trade_count": 7},
+        ("BTCUSDT", 120): {"trade_count": 3},
+    }
+    dump = {("BTCUSDT", 60): 2, ("BTCUSDT", 120): 3}
+    assert without_dump(gold, dump) == {
+        ("BTCUSDT", 0): {"trade_count": 5},
+        ("BTCUSDT", 60): {"trade_count": 5},
+    }

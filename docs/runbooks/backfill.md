@@ -13,7 +13,8 @@ flowchart TD
   C -->|yes| E[The stream reads them: see consumer_lag_high]
   B -->|trades| F{In silver?}
   F -->|yes, gold is wrong| G[make reaggregate]
-  F -->|yes, ClickHouse is wrong| H[make ch-replay]
+  F -->|yes, md.trades is wrong| H[make ch-replay]
+  F -->|yes, candles in ClickHouse are wrong| G
   F -->|no| I{Still in Kafka?}
   I -->|yes| J[make replay]
   I -->|no| K{Day over, after 02:40 UTC?}
@@ -26,7 +27,7 @@ flowchart TD
 | `make replay FROM= TO=` | Kafka | silver, gold | safe |
 | `make backfill-gaps DATE=` | Binance dump, only symbols with missing ids | bronze.trades_dump, silver, gold | safe |
 | `make backfill SYMBOLS= START= END=` | Binance dumps | the same | safe, loaded files are skipped |
-| `make reaggregate FROM= TO=` | silver | gold | safe |
+| `make reaggregate FROM= TO=` | silver | gold in Iceberg and ClickHouse, not the anomalies | safe |
 | `make ch-replay SINCE=` | Kafka | ClickHouse trades | safe; never for quotes |
 
 ## Diagnosis

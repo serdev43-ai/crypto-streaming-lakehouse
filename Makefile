@@ -196,8 +196,8 @@ verify-gold: ## Gold: unique keys, all symbols present, OHLCV = recount from sil
 	@set -o pipefail; $(QUALITY_RUN) python -m csl.quality.verify_gold 2>&1 | $(QUALITY_FILTER)
 
 .PHONY: verify-serving
-verify-serving: ## ClickHouse vs lakehouse: no Kafka errors, md.ohlcv_1m = gold, trade counts agree
-	@set -o pipefail; $(QUALITY_RUN) python -m csl.quality.verify_serving 2>&1 | $(QUALITY_FILTER)
+verify-serving: ## ClickHouse vs lakehouse: no Kafka errors, four gold tables equal, trade counts agree [ARGS="--hours 24"]
+	@set -o pipefail; $(QUALITY_RUN) python -m csl.quality.verify_serving $(ARGS) 2>&1 | $(QUALITY_FILTER)
 
 .PHONY: e2e-latency
 e2e-latency: ## p50/p95/p99 latency per path; saved to docs/evidence/latency_<date>.txt
