@@ -10,6 +10,7 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 - The producer writes with its own schema version and refuses to start when that is not registered. CI compares the schemas with the previous revision (`make schemas-compat`).
 - Runbooks for every alert (`docs/runbooks/`); unit tests check the links and the `make` targets in them.
 - Terraform module for AWS: S3, 14 Glue Iceberg tables generated from the same SQL, MSK Serverless, EMR Serverless, Athena, IAM. Never applied to real AWS. Checked by a plan without credentials, 7 tests with a mocked provider, and apply and destroy of 73 resources on AWS Emulator (ADR 0014).
+- Fixed: a driver killed between its two gold writes left candles open in ClickHouse for ever (31 on this day). ClickHouse is written first now, Iceberg last (ADR 0009). `make verify-serving` compares all four gold tables, not one.
 - Fixed: `make test-spark` collected unit tests that need files outside the Spark image; it now runs `tests/spark` only.
 - Fixed: Glue column types had to be JSON (found by `terraform test`); buckets are never empty because Glue writes table metadata into them (found by the emulator).
 - Incident: another project's tests used up the memory of the Docker VM and the driver was restarted several times; nothing lost in the ranges checked (`docs/evidence/incident_vm_memory_2026-12-23.md`).

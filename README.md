@@ -17,8 +17,8 @@ A real-time market-data lakehouse: live Binance spot trades and best bid/ask quo
 | 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | done |
 | 5 | Replay, historical backfill, maintenance, DQ, scheduling | done |
 | 6 | Prometheus + Grafana dashboards, alerts | done |
-| 7 | Failure drills, runbooks, Terraform AWS path | final checks |
-| 8 | (optional) kind + Helm | — |
+| 7 | Failure drills, runbooks, Terraform AWS path | done |
+| 8 | (optional) kind + Helm | next |
 | 9 | Final docs, demo GIF, v1.0.0 | — |
 
 ## Who uses this and what it answers
@@ -87,7 +87,7 @@ Gold and the serving layer (Phase 4). ClickHouse reads Kafka itself, and Spark w
 
 ```bash
 make verify-gold      # unique keys, all symbols, candles = an independent recount from silver
-make verify-serving   # ClickHouse candles = Iceberg gold; trades per minute agree on both paths
+make verify-serving   # four gold tables in ClickHouse = Iceberg; trades per minute agree on both paths
 make e2e-latency      # p50/p95/p99 per path, saved to docs/evidence/
 make ch q="SELECT * FROM md.ohlcv_1m_live WHERE symbol = 'BTCUSDT' ORDER BY window_start DESC LIMIT 5"
 make reaggregate FROM=2026-12-21T06:00 TO=2026-12-21T08:00   # rebuild gold for a range from silver
