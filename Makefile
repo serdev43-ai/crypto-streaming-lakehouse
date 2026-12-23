@@ -124,6 +124,35 @@ drill-proof: ## No loss, no duplicates from Kafka to ClickHouse: make drill-proo
 	@set -o pipefail; docker exec csl-batch-1 flock /tmp/csl-batch.lock \
 		python -m csl.quality.drill_proof --from $(FROM) --to $(TO) 2>&1 | $(QUALITY_FILTER)
 
+.PHONY: glue-tables
+glue-tables: ## Regenerate the Glue table list for Terraform from sql/iceberg_ddl
+	$(UV) python scripts/glue_tables.py
+
+# --- AWS mirror (docs/aws_mapping.md): checked without an account, never applied to AWS ---
+TF_DIR = infra/terraform
+TFLINT = docker run --rm -v $(CURDIR)/$(TF_DIR):/data -v csl-tflint:/root/.tflint.d ghcr.io/terraform-linters/tflint:v0.66.0
+
+.PHONY: tf-check
+tf-check: ## Terraform: format, validate and test the module against a mocked provider
+	terraform -chdir=$(TF_DIR) fmt -check -recursive
+	terraform -chdir=$(TF_DIR)/modules/lakehouse_aws init -input=false >/dev/null
+	terraform -chdir=$(TF_DIR)/modules/lakehouse_aws test
+
+.PHONY: tf-lint
+tf-lint: ## tflint with the AWS rules, from its Docker image
+	$(TFLINT) --init >/dev/null
+	$(TFLINT) --recursive --config /data/.tflint.hcl
+
+.PHONY: tf-plan
+tf-plan: ## PLAN-ONLY: what the module would create in AWS; needs no account
+	terraform -chdir=$(TF_DIR)/envs/aws-plan-only init -input=false >/dev/null
+	terraform -chdir=$(TF_DIR)/envs/aws-plan-only validate -no-color
+	terraform -chdir=$(TF_DIR)/envs/aws-plan-only plan -input=false -no-color -lock=false
+
+.PHONY: tf-emulator
+tf-emulator: ## Apply and destroy the module on AWS Emulator (local, no account, 1 GiB of memory, 2.4 GB image)
+	@bash scripts/tf_emulator.sh
+
 .PHONY: demo-time-travel
 demo-time-travel: ## Iceberg time travel and rollback on a throw-away copy
 	@set -o pipefail; $(BATCH_RUN) python -m csl.batch.demos time-travel 2>&1 | $(QUALITY_FILTER) \

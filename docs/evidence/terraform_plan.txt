@@ -1,0 +1,3270 @@
+PLAN-ONLY, для apply нужен настоящий аккаунт AWS с картой.
+make tf-plan, 2026-12-23 08:37:52 UTC, Terraform v1.17.3, provider hashicorp/aws 6.75.0, no AWS credentials
+
+terraform -chdir=infra/terraform/envs/aws-plan-only init -input=false >/dev/null
+terraform -chdir=infra/terraform/envs/aws-plan-only validate -no-color
+Success! The configuration is valid.
+
+terraform -chdir=infra/terraform/envs/aws-plan-only plan -input=false -no-color -lock=false
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # module.lakehouse.aws_athena_named_query.this["candles_one_hour_ago"] will be created
+  + resource "aws_athena_named_query" "this" {
+      + database    = "csl_dev_gold"
+      + description = "Time travel: the table as it was an hour ago"
+      + id          = (known after apply)
+      + name        = "candles_one_hour_ago"
+      + query       = <<-EOT
+            SELECT count(*) AS candles, max(window_start) AS newest
+            FROM ohlcv_1m FOR TIMESTAMP AS OF (current_timestamp - INTERVAL '1' HOUR)
+        EOT
+      + region      = "us-east-1"
+      + workgroup   = (known after apply)
+    }
+
+  # module.lakehouse.aws_athena_named_query.this["duplicate_trades"] will be created
+  + resource "aws_athena_named_query" "this" {
+      + database    = "csl_dev_silver"
+      + description = "Proof of the exactly-once result: must return no rows"
+      + id          = (known after apply)
+      + name        = "duplicate_trades"
+      + query       = <<-EOT
+            SELECT symbol, trade_id, count(*) AS copies
+            FROM trades
+            WHERE trade_time > current_timestamp - INTERVAL '1' DAY
+            GROUP BY symbol, trade_id
+            HAVING count(*) > 1
+        EOT
+      + region      = "us-east-1"
+      + workgroup   = (known after apply)
+    }
+
+  # module.lakehouse.aws_athena_named_query.this["latest_candles"] will be created
+  + resource "aws_athena_named_query" "this" {
+      + database    = "csl_dev_gold"
+      + description = "Newest final 1-minute candle per symbol"
+      + id          = (known after apply)
+      + name        = "latest_candles"
+      + query       = <<-EOT
+            SELECT symbol, max_by(close, window_start) AS close, max(window_start) AS window_start
+            FROM ohlcv_1m
+            WHERE is_final AND window_start > current_timestamp - INTERVAL '1' HOUR
+            GROUP BY symbol
+            ORDER BY symbol
+        EOT
+      + region      = "us-east-1"
+      + workgroup   = (known after apply)
+    }
+
+  # module.lakehouse.aws_athena_workgroup.this will be created
+  + resource "aws_athena_workgroup" "this" {
+      + arn           = (known after apply)
+      + description   = "Ad-hoc SQL on silver and gold"
+      + force_destroy = true
+      + id            = (known after apply)
+      + name          = "csl-dev"
+      + region        = "us-east-1"
+      + state         = "ENABLED"
+      + tags          = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all      = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+
+      + configuration {
+          + bytes_scanned_cutoff_per_query          = 10737418240
+          + enable_minimum_encryption_configuration = (known after apply)
+          + enforce_workgroup_configuration         = true
+          + publish_cloudwatch_metrics_enabled      = true
+          + requester_pays_enabled                  = false
+
+          + managed_query_results_configuration {
+              + enabled = true
+            }
+        }
+    }
+
+  # module.lakehouse.aws_cloudwatch_log_group.spark will be created
+  + resource "aws_cloudwatch_log_group" "spark" {
+      + arn                         = (known after apply)
+      + deletion_protection_enabled = (known after apply)
+      + id                          = (known after apply)
+      + log_group_class             = (known after apply)
+      + name                        = "/emr-serverless/csl-dev"
+      + name_prefix                 = (known after apply)
+      + region                      = "us-east-1"
+      + retention_in_days           = 14
+      + skip_destroy                = false
+      + tags                        = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all                    = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+    }
+
+  # module.lakehouse.aws_emrserverless_application.spark will be created
+  + resource "aws_emrserverless_application" "spark" {
+      + architecture  = "ARM64"
+      + arn           = (known after apply)
+      + id            = (known after apply)
+      + name          = "csl-dev"
+      + region        = "us-east-1"
+      + release_label = "emr-spark-8.2.0"
+      + tags          = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all      = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + type          = "spark"
+
+      + auto_start_configuration (known after apply)
+
+      + auto_stop_configuration {
+          + enabled              = true
+          + idle_timeout_minutes = 15
+        }
+
+      + image_configuration (known after apply)
+
+      + interactive_configuration (known after apply)
+
+      + job_level_cost_allocation_configuration (known after apply)
+
+      + maximum_capacity {
+          + cpu    = "8 vCPU"
+          + disk   = (known after apply)
+          + memory = "32 GB"
+        }
+
+      + monitoring_configuration {
+          + cloudwatch_logging_configuration {
+              + enabled        = true
+              + log_group_name = "/emr-serverless/csl-dev"
+            }
+        }
+
+      + network_configuration {
+          + security_group_ids = (known after apply)
+          + subnet_ids         = (known after apply)
+        }
+
+      + runtime_configuration {
+          + classification = "spark-defaults"
+          + properties     = {
+              + "spark.sql.catalog.lake"               = "org.apache.iceberg.spark.SparkCatalog"
+              + "spark.sql.catalog.lake.cache-enabled" = "false"
+              + "spark.sql.catalog.lake.io-impl"       = "org.apache.iceberg.aws.s3.S3FileIO"
+              + "spark.sql.catalog.lake.type"          = "glue"
+              + "spark.sql.defaultCatalog"             = "lake"
+              + "spark.sql.extensions"                 = "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions"
+              + "spark.sql.session.timeZone"           = "UTC"
+            }
+        }
+    }
+
+  # module.lakehouse.aws_glue_catalog_database.this["bronze"] will be created
+  + resource "aws_glue_catalog_database" "this" {
+      + arn          = (known after apply)
+      + catalog_id   = (known after apply)
+      + description  = "Iceberg tables of the bronze layer"
+      + id           = (known after apply)
+      + location_uri = (known after apply)
+      + name         = "csl_dev_bronze"
+      + region       = "us-east-1"
+      + tags         = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all     = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+
+      + create_table_default_permission (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_database.this["gold"] will be created
+  + resource "aws_glue_catalog_database" "this" {
+      + arn          = (known after apply)
+      + catalog_id   = (known after apply)
+      + description  = "Iceberg tables of the gold layer"
+      + id           = (known after apply)
+      + location_uri = (known after apply)
+      + name         = "csl_dev_gold"
+      + region       = "us-east-1"
+      + tags         = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all     = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+
+      + create_table_default_permission (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_database.this["silver"] will be created
+  + resource "aws_glue_catalog_database" "this" {
+      + arn          = (known after apply)
+      + catalog_id   = (known after apply)
+      + description  = "Iceberg tables of the silver layer"
+      + id           = (known after apply)
+      + location_uri = (known after apply)
+      + name         = "csl_dev_silver"
+      + region       = "us-east-1"
+      + tags         = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all     = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+
+      + create_table_default_permission (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["bronze._backfill_manifest"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_bronze"
+      + id            = (known after apply)
+      + name          = "_backfill_manifest"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version" = "2"
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "symbol"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "dump_date"
+                          + required = false
+                          + type     = "\"date\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "file_sha256"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "file_rows"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "silver_new"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "ingested_at"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["bronze.quotes_raw"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_bronze"
+      + id            = (known after apply)
+      + name          = "quotes_raw"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                             = "2"
+                      + "write.distribution-mode"                    = "none"
+                      + "write.metadata.delete-after-commit.enabled" = "true"
+                      + "write.metadata.previous-versions-max"       = "50"
+                      + "write.parquet.compression-codec"            = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "ingest_ts_day"
+                          + source_id = 15
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "kafka_topic"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "kafka_partition"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "kafka_offset"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "kafka_ts"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "kafka_key"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "schema_id"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "decode_ok"
+                          + required = false
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "raw_value"
+                          + required = false
+                          + type     = "\"binary\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "symbol"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "update_id"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "bid_px"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 12
+                          + name     = "bid_qty"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 13
+                          + name     = "ask_px"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 14
+                          + name     = "ask_qty"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 15
+                          + name     = "ingest_ts"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 16
+                          + name     = "producer_id"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 17
+                          + name     = "bronze_ingested_at"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["bronze.trades_dump"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_bronze"
+      + id            = (known after apply)
+      + name          = "trades_dump"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                  = "2"
+                      + "write.distribution-mode"         = "none"
+                      + "write.parquet.compression-codec" = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "dump_date"
+                          + source_id = 1
+                          + transform = "identity"
+                        }
+                      + fields {
+                          + field_id  = 1001
+                          + name      = "symbol"
+                          + source_id = 2
+                          + transform = "identity"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "dump_date"
+                          + required = false
+                          + type     = "\"date\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "symbol"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "trade_id"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "price"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "qty"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "quote_qty"
+                          + required = false
+                          + type     = "\"decimal(38,16)\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "trade_time"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "buyer_is_maker"
+                          + required = false
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "is_best_match"
+                          + required = false
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "file_name"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "loaded_at"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["bronze.trades_raw"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_bronze"
+      + id            = (known after apply)
+      + name          = "trades_raw"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                             = "2"
+                      + "write.distribution-mode"                    = "none"
+                      + "write.metadata.delete-after-commit.enabled" = "true"
+                      + "write.metadata.previous-versions-max"       = "50"
+                      + "write.parquet.compression-codec"            = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "trade_time_day"
+                          + source_id = 13
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "kafka_topic"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "kafka_partition"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "kafka_offset"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "kafka_ts"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "kafka_key"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "schema_id"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "decode_ok"
+                          + required = false
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "raw_value"
+                          + required = false
+                          + type     = "\"binary\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "symbol"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "trade_id"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "price"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 12
+                          + name     = "qty"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 13
+                          + name     = "trade_time"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 14
+                          + name     = "event_time"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 15
+                          + name     = "buyer_is_maker"
+                          + required = false
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 16
+                          + name     = "ingest_ts"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 17
+                          + name     = "producer_id"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 18
+                          + name     = "source"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 19
+                          + name     = "schema_version"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 20
+                          + name     = "bronze_ingested_at"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["gold.anomalies_1m"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_gold"
+      + id            = (known after apply)
+      + name          = "anomalies_1m"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                             = "2"
+                      + "write.metadata.delete-after-commit.enabled" = "true"
+                      + "write.metadata.previous-versions-max"       = "50"
+                      + "write.parquet.compression-codec"            = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "window_start_day"
+                          + source_id = 2
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "symbol"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "window_start"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "close"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "log_return"
+                          + required = false
+                          + type     = "\"double\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "return_z"
+                          + required = false
+                          + type     = "\"double\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "volume"
+                          + required = true
+                          + type     = "\"decimal(38,8)\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "median_volume"
+                          + required = false
+                          + type     = "\"double\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "volume_ratio"
+                          + required = false
+                          + type     = "\"double\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "spread_bps"
+                          + required = false
+                          + type     = "\"double\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "spread_p99_bps"
+                          + required = false
+                          + type     = "\"double\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "history_candles"
+                          + required = true
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 12
+                          + name     = "is_price_anomaly"
+                          + required = true
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 13
+                          + name     = "is_volume_anomaly"
+                          + required = true
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 14
+                          + name     = "is_spread_anomaly"
+                          + required = true
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 15
+                          + name     = "is_anomaly"
+                          + required = true
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 16
+                          + name     = "updated_at"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["gold.dq_results"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_gold"
+      + id            = (known after apply)
+      + name          = "dq_results"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version" = "2"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "run_ts_day"
+                          + source_id = 1
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "run_ts"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "check_name"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "table_name"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "status"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "observed"
+                          + required = false
+                          + type     = "\"double\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "threshold"
+                          + required = false
+                          + type     = "\"double\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "detail"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["gold.ohlcv_1m"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_gold"
+      + id            = (known after apply)
+      + name          = "ohlcv_1m"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                             = "2"
+                      + "write.metadata.delete-after-commit.enabled" = "true"
+                      + "write.metadata.previous-versions-max"       = "50"
+                      + "write.parquet.compression-codec"            = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "window_start_day"
+                          + source_id = 2
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "symbol"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "window_start"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "window_end"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "open"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "high"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "low"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "close"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "volume"
+                          + required = true
+                          + type     = "\"decimal(38,8)\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "quote_volume"
+                          + required = true
+                          + type     = "\"decimal(38,16)\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "vwap"
+                          + required = true
+                          + type     = "\"decimal(38,8)\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "trade_count"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 12
+                          + name     = "taker_buy_volume"
+                          + required = true
+                          + type     = "\"decimal(38,8)\""
+                        }
+                      + fields {
+                          + id       = 13
+                          + name     = "first_trade_id"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 14
+                          + name     = "last_trade_id"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 15
+                          + name     = "is_final"
+                          + required = true
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 16
+                          + name     = "updated_at"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["gold.ohlcv_5m"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_gold"
+      + id            = (known after apply)
+      + name          = "ohlcv_5m"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                             = "2"
+                      + "write.metadata.delete-after-commit.enabled" = "true"
+                      + "write.metadata.previous-versions-max"       = "50"
+                      + "write.parquet.compression-codec"            = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "window_start_day"
+                          + source_id = 2
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "symbol"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "window_start"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "window_end"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "open"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "high"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "low"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "close"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "volume"
+                          + required = true
+                          + type     = "\"decimal(38,8)\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "quote_volume"
+                          + required = true
+                          + type     = "\"decimal(38,16)\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "vwap"
+                          + required = true
+                          + type     = "\"decimal(38,8)\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "trade_count"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 12
+                          + name     = "taker_buy_volume"
+                          + required = true
+                          + type     = "\"decimal(38,8)\""
+                        }
+                      + fields {
+                          + id       = 13
+                          + name     = "first_trade_id"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 14
+                          + name     = "last_trade_id"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 15
+                          + name     = "is_final"
+                          + required = true
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 16
+                          + name     = "updated_at"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["gold.reconciliation_daily"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_gold"
+      + id            = (known after apply)
+      + name          = "reconciliation_daily"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version" = "2"
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "run_ts"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "day"
+                          + required = false
+                          + type     = "\"date\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "symbol"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "minutes_official"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "minutes_equal"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "missing_window"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "missing_trades"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "unexplained"
+                          + required = false
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "trades_official"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "trades_gold"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "volume_official"
+                          + required = false
+                          + type     = "\"decimal(38,8)\""
+                        }
+                      + fields {
+                          + id       = 12
+                          + name     = "volume_gold"
+                          + required = false
+                          + type     = "\"decimal(38,8)\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["gold.spread_1m"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_gold"
+      + id            = (known after apply)
+      + name          = "spread_1m"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                             = "2"
+                      + "write.metadata.delete-after-commit.enabled" = "true"
+                      + "write.metadata.previous-versions-max"       = "50"
+                      + "write.parquet.compression-codec"            = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "window_start_day"
+                          + source_id = 2
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "symbol"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "window_start"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "window_end"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "avg_spread_bps"
+                          + required = true
+                          + type     = "\"decimal(18,6)\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "min_spread_bps"
+                          + required = true
+                          + type     = "\"decimal(18,6)\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "max_spread_bps"
+                          + required = true
+                          + type     = "\"decimal(18,6)\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "avg_spread"
+                          + required = true
+                          + type     = "\"decimal(29,8)\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "update_count"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "last_mid"
+                          + required = true
+                          + type     = "\"decimal(31,10)\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "is_final"
+                          + required = true
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "updated_at"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["silver.quotes"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_silver"
+      + id            = (known after apply)
+      + name          = "quotes"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                             = "2"
+                      + "write.metadata.delete-after-commit.enabled" = "true"
+                      + "write.metadata.previous-versions-max"       = "50"
+                      + "write.parquet.compression-codec"            = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "ingest_ts_day"
+                          + source_id = 10
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "symbol"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "update_id"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "bid_px"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "bid_qty"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "ask_px"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "ask_qty"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "mid"
+                          + required = true
+                          + type     = "\"decimal(31,10)\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "spread"
+                          + required = true
+                          + type     = "\"decimal(29,8)\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "spread_bps"
+                          + required = true
+                          + type     = "\"decimal(18,6)\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "ingest_ts"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "producer_id"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 12
+                          + name     = "kafka_partition"
+                          + required = true
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 13
+                          + name     = "kafka_offset"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 14
+                          + name     = "silver_loaded_at"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+
+                  + sort_order {
+                      + order_id = 1
+
+                      + fields {
+                          + direction  = "asc"
+                          + null_order = "nulls-first"
+                          + source_id  = 1
+                          + transform  = "identity"
+                        }
+                      + fields {
+                          + direction  = "asc"
+                          + null_order = "nulls-first"
+                          + source_id  = 2
+                          + transform  = "identity"
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["silver.quotes_rejected"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_silver"
+      + id            = (known after apply)
+      + name          = "quotes_rejected"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                  = "2"
+                      + "write.parquet.compression-codec" = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "rejected_at_day"
+                          + source_id = 10
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "kafka_topic"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "kafka_partition"
+                          + required = true
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "kafka_offset"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "symbol"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "update_id"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "bid_px"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "ask_px"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "ingest_ts"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "reject_reason"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "rejected_at"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["silver.trades"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_silver"
+      + id            = (known after apply)
+      + name          = "trades"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                             = "2"
+                      + "write.metadata.delete-after-commit.enabled" = "true"
+                      + "write.metadata.previous-versions-max"       = "50"
+                      + "write.parquet.compression-codec"            = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "trade_time_day"
+                          + source_id = 8
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "symbol"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "trade_id"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "price"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "qty"
+                          + required = true
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "quote_qty"
+                          + required = true
+                          + type     = "\"decimal(38,16)\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "side"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "buyer_is_maker"
+                          + required = true
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "trade_time"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "event_time"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "ingest_ts"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "is_late"
+                          + required = true
+                          + type     = "\"boolean\""
+                        }
+                      + fields {
+                          + id       = 12
+                          + name     = "source"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 13
+                          + name     = "producer_id"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 14
+                          + name     = "kafka_partition"
+                          + required = true
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 15
+                          + name     = "kafka_offset"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 16
+                          + name     = "silver_loaded_at"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+
+                  + sort_order {
+                      + order_id = 1
+
+                      + fields {
+                          + direction  = "asc"
+                          + null_order = "nulls-first"
+                          + source_id  = 1
+                          + transform  = "identity"
+                        }
+                      + fields {
+                          + direction  = "asc"
+                          + null_order = "nulls-first"
+                          + source_id  = 2
+                          + transform  = "identity"
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_glue_catalog_table.this["silver.trades_rejected"] will be created
+  + resource "aws_glue_catalog_table" "this" {
+      + arn           = (known after apply)
+      + catalog_id    = (known after apply)
+      + database_name = "csl_dev_silver"
+      + id            = (known after apply)
+      + name          = "trades_rejected"
+      + parameters    = (known after apply)
+      + region        = "us-east-1"
+      + table_type    = (known after apply)
+
+      + open_table_format_input {
+          + iceberg_input {
+              + metadata_operation = "CREATE"
+              + version            = "2"
+
+              + iceberg_table_input {
+                  + location   = (known after apply)
+                  + properties = {
+                      + "format-version"                  = "2"
+                      + "write.parquet.compression-codec" = "zstd"
+                    }
+
+                  + partition_spec {
+                      + spec_id = 0
+
+                      + fields {
+                          + field_id  = 1000
+                          + name      = "rejected_at_day"
+                          + source_id = 11
+                          + transform = "day"
+                        }
+                    }
+
+                  + schema {
+                      + schema_id = 0
+                      + type      = "struct"
+
+                      + fields {
+                          + id       = 1
+                          + name     = "kafka_topic"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 2
+                          + name     = "kafka_partition"
+                          + required = true
+                          + type     = "\"int\""
+                        }
+                      + fields {
+                          + id       = 3
+                          + name     = "kafka_offset"
+                          + required = true
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 4
+                          + name     = "symbol"
+                          + required = false
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 5
+                          + name     = "trade_id"
+                          + required = false
+                          + type     = "\"long\""
+                        }
+                      + fields {
+                          + id       = 6
+                          + name     = "price"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 7
+                          + name     = "qty"
+                          + required = false
+                          + type     = "\"decimal(28,8)\""
+                        }
+                      + fields {
+                          + id       = 8
+                          + name     = "trade_time"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 9
+                          + name     = "ingest_ts"
+                          + required = false
+                          + type     = "\"timestamptz\""
+                        }
+                      + fields {
+                          + id       = 10
+                          + name     = "reject_reason"
+                          + required = true
+                          + type     = "\"string\""
+                        }
+                      + fields {
+                          + id       = 11
+                          + name     = "rejected_at"
+                          + required = true
+                          + type     = "\"timestamptz\""
+                        }
+                    }
+                }
+            }
+        }
+
+      + partition_index (known after apply)
+
+      + storage_descriptor (known after apply)
+
+      + view_definition (known after apply)
+    }
+
+  # module.lakehouse.aws_iam_role.this["analyst"] will be created
+  + resource "aws_iam_role" "this" {
+      + arn                   = (known after apply)
+      + assume_role_policy    = jsonencode(
+            {
+              + Statement = [
+                  + {
+                      + Action    = "sts:AssumeRole"
+                      + Condition = {
+                          + Bool = {
+                              + "aws:MultiFactorAuthPresent" = "true"
+                            }
+                        }
+                      + Effect    = "Allow"
+                      + Principal = {
+                          + AWS = [
+                              + "arn:aws:iam::123456789012:root",
+                            ]
+                        }
+                    },
+                ]
+              + Version   = "2012-10-17"
+            }
+        )
+      + create_date           = (known after apply)
+      + force_detach_policies = false
+      + id                    = (known after apply)
+      + managed_policy_arns   = (known after apply)
+      + max_session_duration  = 3600
+      + name                  = "csl-dev-analyst"
+      + name_prefix           = (known after apply)
+      + path                  = "/"
+      + tags                  = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all              = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + unique_id             = (known after apply)
+
+      + inline_policy (known after apply)
+    }
+
+  # module.lakehouse.aws_iam_role.this["producer"] will be created
+  + resource "aws_iam_role" "this" {
+      + arn                   = (known after apply)
+      + assume_role_policy    = jsonencode(
+            {
+              + Statement = [
+                  + {
+                      + Action    = "sts:AssumeRole"
+                      + Condition = {
+                          + StringEquals = {
+                              + "aws:SourceAccount" = "123456789012"
+                            }
+                        }
+                      + Effect    = "Allow"
+                      + Principal = {
+                          + Service = "ecs-tasks.amazonaws.com"
+                        }
+                    },
+                ]
+              + Version   = "2012-10-17"
+            }
+        )
+      + create_date           = (known after apply)
+      + force_detach_policies = false
+      + id                    = (known after apply)
+      + managed_policy_arns   = (known after apply)
+      + max_session_duration  = 3600
+      + name                  = "csl-dev-producer"
+      + name_prefix           = (known after apply)
+      + path                  = "/"
+      + tags                  = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all              = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + unique_id             = (known after apply)
+
+      + inline_policy (known after apply)
+    }
+
+  # module.lakehouse.aws_iam_role.this["spark"] will be created
+  + resource "aws_iam_role" "this" {
+      + arn                   = (known after apply)
+      + assume_role_policy    = jsonencode(
+            {
+              + Statement = [
+                  + {
+                      + Action    = "sts:AssumeRole"
+                      + Condition = {
+                          + StringEquals = {
+                              + "aws:SourceAccount" = "123456789012"
+                            }
+                        }
+                      + Effect    = "Allow"
+                      + Principal = {
+                          + Service = "emr-serverless.amazonaws.com"
+                        }
+                    },
+                ]
+              + Version   = "2012-10-17"
+            }
+        )
+      + create_date           = (known after apply)
+      + force_detach_policies = false
+      + id                    = (known after apply)
+      + managed_policy_arns   = (known after apply)
+      + max_session_duration  = 3600
+      + name                  = "csl-dev-spark"
+      + name_prefix           = (known after apply)
+      + path                  = "/"
+      + tags                  = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all              = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + unique_id             = (known after apply)
+
+      + inline_policy (known after apply)
+    }
+
+  # module.lakehouse.aws_iam_role_policy.this["analyst"] will be created
+  + resource "aws_iam_role_policy" "this" {
+      + id          = (known after apply)
+      + name        = "analyst"
+      + name_prefix = (known after apply)
+      + policy      = (known after apply)
+      + role        = (known after apply)
+    }
+
+  # module.lakehouse.aws_iam_role_policy.this["producer"] will be created
+  + resource "aws_iam_role_policy" "this" {
+      + id          = (known after apply)
+      + name        = "producer"
+      + name_prefix = (known after apply)
+      + policy      = (known after apply)
+      + role        = (known after apply)
+    }
+
+  # module.lakehouse.aws_iam_role_policy.this["spark"] will be created
+  + resource "aws_iam_role_policy" "this" {
+      + id          = (known after apply)
+      + name        = "spark"
+      + name_prefix = (known after apply)
+      + policy      = (known after apply)
+      + role        = (known after apply)
+    }
+
+  # module.lakehouse.aws_msk_serverless_cluster.this will be created
+  + resource "aws_msk_serverless_cluster" "this" {
+      + arn                        = (known after apply)
+      + bootstrap_brokers_sasl_iam = (known after apply)
+      + cluster_name               = "csl-dev"
+      + cluster_uuid               = (known after apply)
+      + id                         = (known after apply)
+      + region                     = "us-east-1"
+      + tags                       = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all                   = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+
+      + client_authentication {
+          + sasl {
+              + iam {
+                  + enabled = true
+                }
+            }
+        }
+
+      + vpc_config {
+          + security_group_ids = (known after apply)
+          + subnet_ids         = (known after apply)
+        }
+    }
+
+  # module.lakehouse.aws_route_table.private will be created
+  + resource "aws_route_table" "private" {
+      + arn              = (known after apply)
+      + id               = (known after apply)
+      + owner_id         = (known after apply)
+      + propagating_vgws = (known after apply)
+      + region           = "us-east-1"
+      + route            = (known after apply)
+      + tags             = {
+          + "Name"        = "csl-dev-private"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all         = {
+          + "Name"        = "csl-dev-private"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + vpc_id           = (known after apply)
+    }
+
+  # module.lakehouse.aws_route_table_association.private[0] will be created
+  + resource "aws_route_table_association" "private" {
+      + id             = (known after apply)
+      + region         = "us-east-1"
+      + route_table_id = (known after apply)
+      + subnet_id      = (known after apply)
+    }
+
+  # module.lakehouse.aws_route_table_association.private[1] will be created
+  + resource "aws_route_table_association" "private" {
+      + id             = (known after apply)
+      + region         = "us-east-1"
+      + route_table_id = (known after apply)
+      + subnet_id      = (known after apply)
+    }
+
+  # module.lakehouse.aws_s3_bucket.this["bronze"] will be created
+  + resource "aws_s3_bucket" "this" {
+      + acceleration_status         = (known after apply)
+      + acl                         = (known after apply)
+      + arn                         = (known after apply)
+      + bucket                      = "csl-dev-bronze-123456789012"
+      + bucket_domain_name          = (known after apply)
+      + bucket_namespace            = (known after apply)
+      + bucket_prefix               = (known after apply)
+      + bucket_region               = (known after apply)
+      + bucket_regional_domain_name = (known after apply)
+      + force_destroy               = false
+      + hosted_zone_id              = (known after apply)
+      + id                          = (known after apply)
+      + object_lock_enabled         = (known after apply)
+      + policy                      = (known after apply)
+      + region                      = "us-east-1"
+      + request_payer               = (known after apply)
+      + tags                        = {
+          + "environment" = "dev"
+          + "layer"       = "bronze"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all                    = {
+          + "environment" = "dev"
+          + "layer"       = "bronze"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + website_domain              = (known after apply)
+      + website_endpoint            = (known after apply)
+
+      + cors_rule (known after apply)
+
+      + grant (known after apply)
+
+      + lifecycle_rule (known after apply)
+
+      + logging (known after apply)
+
+      + object_lock_configuration (known after apply)
+
+      + replication_configuration (known after apply)
+
+      + server_side_encryption_configuration (known after apply)
+
+      + versioning (known after apply)
+
+      + website (known after apply)
+    }
+
+  # module.lakehouse.aws_s3_bucket.this["checkpoints"] will be created
+  + resource "aws_s3_bucket" "this" {
+      + acceleration_status         = (known after apply)
+      + acl                         = (known after apply)
+      + arn                         = (known after apply)
+      + bucket                      = "csl-dev-checkpoints-123456789012"
+      + bucket_domain_name          = (known after apply)
+      + bucket_namespace            = (known after apply)
+      + bucket_prefix               = (known after apply)
+      + bucket_region               = (known after apply)
+      + bucket_regional_domain_name = (known after apply)
+      + force_destroy               = false
+      + hosted_zone_id              = (known after apply)
+      + id                          = (known after apply)
+      + object_lock_enabled         = (known after apply)
+      + policy                      = (known after apply)
+      + region                      = "us-east-1"
+      + request_payer               = (known after apply)
+      + tags                        = {
+          + "environment" = "dev"
+          + "layer"       = "checkpoints"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all                    = {
+          + "environment" = "dev"
+          + "layer"       = "checkpoints"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + website_domain              = (known after apply)
+      + website_endpoint            = (known after apply)
+
+      + cors_rule (known after apply)
+
+      + grant (known after apply)
+
+      + lifecycle_rule (known after apply)
+
+      + logging (known after apply)
+
+      + object_lock_configuration (known after apply)
+
+      + replication_configuration (known after apply)
+
+      + server_side_encryption_configuration (known after apply)
+
+      + versioning (known after apply)
+
+      + website (known after apply)
+    }
+
+  # module.lakehouse.aws_s3_bucket.this["gold"] will be created
+  + resource "aws_s3_bucket" "this" {
+      + acceleration_status         = (known after apply)
+      + acl                         = (known after apply)
+      + arn                         = (known after apply)
+      + bucket                      = "csl-dev-gold-123456789012"
+      + bucket_domain_name          = (known after apply)
+      + bucket_namespace            = (known after apply)
+      + bucket_prefix               = (known after apply)
+      + bucket_region               = (known after apply)
+      + bucket_regional_domain_name = (known after apply)
+      + force_destroy               = false
+      + hosted_zone_id              = (known after apply)
+      + id                          = (known after apply)
+      + object_lock_enabled         = (known after apply)
+      + policy                      = (known after apply)
+      + region                      = "us-east-1"
+      + request_payer               = (known after apply)
+      + tags                        = {
+          + "environment" = "dev"
+          + "layer"       = "gold"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all                    = {
+          + "environment" = "dev"
+          + "layer"       = "gold"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + website_domain              = (known after apply)
+      + website_endpoint            = (known after apply)
+
+      + cors_rule (known after apply)
+
+      + grant (known after apply)
+
+      + lifecycle_rule (known after apply)
+
+      + logging (known after apply)
+
+      + object_lock_configuration (known after apply)
+
+      + replication_configuration (known after apply)
+
+      + server_side_encryption_configuration (known after apply)
+
+      + versioning (known after apply)
+
+      + website (known after apply)
+    }
+
+  # module.lakehouse.aws_s3_bucket.this["silver"] will be created
+  + resource "aws_s3_bucket" "this" {
+      + acceleration_status         = (known after apply)
+      + acl                         = (known after apply)
+      + arn                         = (known after apply)
+      + bucket                      = "csl-dev-silver-123456789012"
+      + bucket_domain_name          = (known after apply)
+      + bucket_namespace            = (known after apply)
+      + bucket_prefix               = (known after apply)
+      + bucket_region               = (known after apply)
+      + bucket_regional_domain_name = (known after apply)
+      + force_destroy               = false
+      + hosted_zone_id              = (known after apply)
+      + id                          = (known after apply)
+      + object_lock_enabled         = (known after apply)
+      + policy                      = (known after apply)
+      + region                      = "us-east-1"
+      + request_payer               = (known after apply)
+      + tags                        = {
+          + "environment" = "dev"
+          + "layer"       = "silver"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all                    = {
+          + "environment" = "dev"
+          + "layer"       = "silver"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + website_domain              = (known after apply)
+      + website_endpoint            = (known after apply)
+
+      + cors_rule (known after apply)
+
+      + grant (known after apply)
+
+      + lifecycle_rule (known after apply)
+
+      + logging (known after apply)
+
+      + object_lock_configuration (known after apply)
+
+      + replication_configuration (known after apply)
+
+      + server_side_encryption_configuration (known after apply)
+
+      + versioning (known after apply)
+
+      + website (known after apply)
+    }
+
+  # module.lakehouse.aws_s3_bucket_lifecycle_configuration.this["bronze"] will be created
+  + resource "aws_s3_bucket_lifecycle_configuration" "this" {
+      + bucket                                 = (known after apply)
+      + expected_bucket_owner                  = (known after apply)
+      + id                                     = (known after apply)
+      + region                                 = "us-east-1"
+      + transition_default_minimum_object_size = "all_storage_classes_128K"
+
+      + rule {
+          + id     = "drop-replaced-versions"
+          + status = "Enabled"
+            # (1 unchanged attribute hidden)
+
+          + abort_incomplete_multipart_upload {
+              + days_after_initiation = 3
+            }
+
+          + filter {
+                # (1 unchanged attribute hidden)
+            }
+
+          + noncurrent_version_expiration {
+              + noncurrent_days = 7
+            }
+        }
+      + rule {
+          + id     = "bronze-to-infrequent-access"
+          + status = "Enabled"
+            # (1 unchanged attribute hidden)
+
+          + filter {
+              + and {
+                  + object_size_greater_than = 131072
+                  + object_size_less_than    = 0
+                  + prefix                   = "bronze/"
+                }
+            }
+
+          + transition {
+              + days          = 30
+              + storage_class = "STANDARD_IA"
+            }
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_lifecycle_configuration.this["checkpoints"] will be created
+  + resource "aws_s3_bucket_lifecycle_configuration" "this" {
+      + bucket                                 = (known after apply)
+      + expected_bucket_owner                  = (known after apply)
+      + id                                     = (known after apply)
+      + region                                 = "us-east-1"
+      + transition_default_minimum_object_size = "all_storage_classes_128K"
+
+      + rule {
+          + id     = "drop-replaced-versions"
+          + status = "Enabled"
+            # (1 unchanged attribute hidden)
+
+          + abort_incomplete_multipart_upload {
+              + days_after_initiation = 3
+            }
+
+          + filter {
+                # (1 unchanged attribute hidden)
+            }
+
+          + noncurrent_version_expiration {
+              + noncurrent_days = 7
+            }
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_lifecycle_configuration.this["gold"] will be created
+  + resource "aws_s3_bucket_lifecycle_configuration" "this" {
+      + bucket                                 = (known after apply)
+      + expected_bucket_owner                  = (known after apply)
+      + id                                     = (known after apply)
+      + region                                 = "us-east-1"
+      + transition_default_minimum_object_size = "all_storage_classes_128K"
+
+      + rule {
+          + id     = "drop-replaced-versions"
+          + status = "Enabled"
+            # (1 unchanged attribute hidden)
+
+          + abort_incomplete_multipart_upload {
+              + days_after_initiation = 3
+            }
+
+          + filter {
+                # (1 unchanged attribute hidden)
+            }
+
+          + noncurrent_version_expiration {
+              + noncurrent_days = 7
+            }
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_lifecycle_configuration.this["silver"] will be created
+  + resource "aws_s3_bucket_lifecycle_configuration" "this" {
+      + bucket                                 = (known after apply)
+      + expected_bucket_owner                  = (known after apply)
+      + id                                     = (known after apply)
+      + region                                 = "us-east-1"
+      + transition_default_minimum_object_size = "all_storage_classes_128K"
+
+      + rule {
+          + id     = "drop-replaced-versions"
+          + status = "Enabled"
+            # (1 unchanged attribute hidden)
+
+          + abort_incomplete_multipart_upload {
+              + days_after_initiation = 3
+            }
+
+          + filter {
+                # (1 unchanged attribute hidden)
+            }
+
+          + noncurrent_version_expiration {
+              + noncurrent_days = 7
+            }
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_policy.tls_only["bronze"] will be created
+  + resource "aws_s3_bucket_policy" "tls_only" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + policy = (known after apply)
+      + region = "us-east-1"
+    }
+
+  # module.lakehouse.aws_s3_bucket_policy.tls_only["checkpoints"] will be created
+  + resource "aws_s3_bucket_policy" "tls_only" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + policy = (known after apply)
+      + region = "us-east-1"
+    }
+
+  # module.lakehouse.aws_s3_bucket_policy.tls_only["gold"] will be created
+  + resource "aws_s3_bucket_policy" "tls_only" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + policy = (known after apply)
+      + region = "us-east-1"
+    }
+
+  # module.lakehouse.aws_s3_bucket_policy.tls_only["silver"] will be created
+  + resource "aws_s3_bucket_policy" "tls_only" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + policy = (known after apply)
+      + region = "us-east-1"
+    }
+
+  # module.lakehouse.aws_s3_bucket_public_access_block.this["bronze"] will be created
+  + resource "aws_s3_bucket_public_access_block" "this" {
+      + block_public_acls       = true
+      + block_public_policy     = true
+      + bucket                  = (known after apply)
+      + id                      = (known after apply)
+      + ignore_public_acls      = true
+      + region                  = "us-east-1"
+      + restrict_public_buckets = true
+    }
+
+  # module.lakehouse.aws_s3_bucket_public_access_block.this["checkpoints"] will be created
+  + resource "aws_s3_bucket_public_access_block" "this" {
+      + block_public_acls       = true
+      + block_public_policy     = true
+      + bucket                  = (known after apply)
+      + id                      = (known after apply)
+      + ignore_public_acls      = true
+      + region                  = "us-east-1"
+      + restrict_public_buckets = true
+    }
+
+  # module.lakehouse.aws_s3_bucket_public_access_block.this["gold"] will be created
+  + resource "aws_s3_bucket_public_access_block" "this" {
+      + block_public_acls       = true
+      + block_public_policy     = true
+      + bucket                  = (known after apply)
+      + id                      = (known after apply)
+      + ignore_public_acls      = true
+      + region                  = "us-east-1"
+      + restrict_public_buckets = true
+    }
+
+  # module.lakehouse.aws_s3_bucket_public_access_block.this["silver"] will be created
+  + resource "aws_s3_bucket_public_access_block" "this" {
+      + block_public_acls       = true
+      + block_public_policy     = true
+      + bucket                  = (known after apply)
+      + id                      = (known after apply)
+      + ignore_public_acls      = true
+      + region                  = "us-east-1"
+      + restrict_public_buckets = true
+    }
+
+  # module.lakehouse.aws_s3_bucket_server_side_encryption_configuration.this["bronze"] will be created
+  + resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + region = "us-east-1"
+
+      + rule {
+          + blocked_encryption_types = (known after apply)
+          + bucket_key_enabled       = (known after apply)
+
+          + apply_server_side_encryption_by_default {
+              + kms_master_key_id = (known after apply)
+              + sse_algorithm     = "AES256"
+            }
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_server_side_encryption_configuration.this["checkpoints"] will be created
+  + resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + region = "us-east-1"
+
+      + rule {
+          + blocked_encryption_types = (known after apply)
+          + bucket_key_enabled       = (known after apply)
+
+          + apply_server_side_encryption_by_default {
+              + kms_master_key_id = (known after apply)
+              + sse_algorithm     = "AES256"
+            }
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_server_side_encryption_configuration.this["gold"] will be created
+  + resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + region = "us-east-1"
+
+      + rule {
+          + blocked_encryption_types = (known after apply)
+          + bucket_key_enabled       = (known after apply)
+
+          + apply_server_side_encryption_by_default {
+              + kms_master_key_id = (known after apply)
+              + sse_algorithm     = "AES256"
+            }
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_server_side_encryption_configuration.this["silver"] will be created
+  + resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + region = "us-east-1"
+
+      + rule {
+          + blocked_encryption_types = (known after apply)
+          + bucket_key_enabled       = (known after apply)
+
+          + apply_server_side_encryption_by_default {
+              + kms_master_key_id = (known after apply)
+              + sse_algorithm     = "AES256"
+            }
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_versioning.this["bronze"] will be created
+  + resource "aws_s3_bucket_versioning" "this" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + region = "us-east-1"
+
+      + versioning_configuration {
+          + mfa_delete = (known after apply)
+          + status     = "Enabled"
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_versioning.this["checkpoints"] will be created
+  + resource "aws_s3_bucket_versioning" "this" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + region = "us-east-1"
+
+      + versioning_configuration {
+          + mfa_delete = (known after apply)
+          + status     = "Enabled"
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_versioning.this["gold"] will be created
+  + resource "aws_s3_bucket_versioning" "this" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + region = "us-east-1"
+
+      + versioning_configuration {
+          + mfa_delete = (known after apply)
+          + status     = "Enabled"
+        }
+    }
+
+  # module.lakehouse.aws_s3_bucket_versioning.this["silver"] will be created
+  + resource "aws_s3_bucket_versioning" "this" {
+      + bucket = (known after apply)
+      + id     = (known after apply)
+      + region = "us-east-1"
+
+      + versioning_configuration {
+          + mfa_delete = (known after apply)
+          + status     = "Enabled"
+        }
+    }
+
+  # module.lakehouse.aws_security_group.clients will be created
+  + resource "aws_security_group" "clients" {
+      + arn                    = (known after apply)
+      + description            = "Kafka clients: producer and EMR Serverless"
+      + egress                 = (known after apply)
+      + id                     = (known after apply)
+      + ingress                = (known after apply)
+      + name                   = "csl-dev-clients"
+      + name_prefix            = (known after apply)
+      + owner_id               = (known after apply)
+      + region                 = "us-east-1"
+      + revoke_rules_on_delete = false
+      + tags                   = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all               = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + vpc_id                 = (known after apply)
+    }
+
+  # module.lakehouse.aws_security_group.services will be created
+  + resource "aws_security_group" "services" {
+      + arn                    = (known after apply)
+      + description            = "MSK brokers and interface endpoints"
+      + egress                 = (known after apply)
+      + id                     = (known after apply)
+      + ingress                = (known after apply)
+      + name                   = "csl-dev-services"
+      + name_prefix            = (known after apply)
+      + owner_id               = (known after apply)
+      + region                 = "us-east-1"
+      + revoke_rules_on_delete = false
+      + tags                   = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all               = {
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + vpc_id                 = (known after apply)
+    }
+
+  # module.lakehouse.aws_subnet.private[0] will be created
+  + resource "aws_subnet" "private" {
+      + arn                                            = (known after apply)
+      + assign_ipv6_address_on_creation                = false
+      + availability_zone                              = "us-east-1a"
+      + availability_zone_id                           = (known after apply)
+      + cidr_block                                     = "10.20.0.0/24"
+      + enable_dns64                                   = false
+      + enable_resource_name_dns_a_record_on_launch    = false
+      + enable_resource_name_dns_aaaa_record_on_launch = false
+      + id                                             = (known after apply)
+      + ipv6_cidr_block                                = (known after apply)
+      + ipv6_cidr_block_association_id                 = (known after apply)
+      + ipv6_native                                    = false
+      + map_public_ip_on_launch                        = false
+      + network_firewall_connectivity_type             = (known after apply)
+      + owner_id                                       = (known after apply)
+      + private_dns_hostname_type_on_launch            = (known after apply)
+      + region                                         = "us-east-1"
+      + tags                                           = {
+          + "Name"        = "csl-dev-private-0"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all                                       = {
+          + "Name"        = "csl-dev-private-0"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + vpc_id                                         = (known after apply)
+    }
+
+  # module.lakehouse.aws_subnet.private[1] will be created
+  + resource "aws_subnet" "private" {
+      + arn                                            = (known after apply)
+      + assign_ipv6_address_on_creation                = false
+      + availability_zone                              = "us-east-1b"
+      + availability_zone_id                           = (known after apply)
+      + cidr_block                                     = "10.20.1.0/24"
+      + enable_dns64                                   = false
+      + enable_resource_name_dns_a_record_on_launch    = false
+      + enable_resource_name_dns_aaaa_record_on_launch = false
+      + id                                             = (known after apply)
+      + ipv6_cidr_block                                = (known after apply)
+      + ipv6_cidr_block_association_id                 = (known after apply)
+      + ipv6_native                                    = false
+      + map_public_ip_on_launch                        = false
+      + network_firewall_connectivity_type             = (known after apply)
+      + owner_id                                       = (known after apply)
+      + private_dns_hostname_type_on_launch            = (known after apply)
+      + region                                         = "us-east-1"
+      + tags                                           = {
+          + "Name"        = "csl-dev-private-1"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all                                       = {
+          + "Name"        = "csl-dev-private-1"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + vpc_id                                         = (known after apply)
+    }
+
+  # module.lakehouse.aws_vpc.this will be created
+  + resource "aws_vpc" "this" {
+      + arn                                  = (known after apply)
+      + cidr_block                           = "10.20.0.0/16"
+      + default_network_acl_id               = (known after apply)
+      + default_route_table_id               = (known after apply)
+      + default_security_group_id            = (known after apply)
+      + dhcp_options_id                      = (known after apply)
+      + enable_dns_hostnames                 = true
+      + enable_dns_support                   = true
+      + enable_network_address_usage_metrics = (known after apply)
+      + id                                   = (known after apply)
+      + instance_tenancy                     = "default"
+      + ipv6_association_id                  = (known after apply)
+      + ipv6_cidr_block                      = (known after apply)
+      + ipv6_cidr_block_network_border_group = (known after apply)
+      + main_route_table_id                  = (known after apply)
+      + network_firewall_association         = (known after apply)
+      + owner_id                             = (known after apply)
+      + region                               = "us-east-1"
+      + tags                                 = {
+          + "Name"        = "csl-dev"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all                             = {
+          + "Name"        = "csl-dev"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+    }
+
+  # module.lakehouse.aws_vpc_endpoint.interface["glue"] will be created
+  + resource "aws_vpc_endpoint" "interface" {
+      + arn                   = (known after apply)
+      + cidr_blocks           = (known after apply)
+      + dns_entry             = (known after apply)
+      + id                    = (known after apply)
+      + ip_address_type       = (known after apply)
+      + network_interface_ids = (known after apply)
+      + owner_id              = (known after apply)
+      + policy                = (known after apply)
+      + prefix_list_id        = (known after apply)
+      + private_dns_enabled   = true
+      + region                = "us-east-1"
+      + requester_managed     = (known after apply)
+      + route_table_ids       = (known after apply)
+      + security_group_ids    = (known after apply)
+      + service_name          = "com.amazonaws.us-east-1.glue"
+      + service_region        = (known after apply)
+      + state                 = (known after apply)
+      + subnet_ids            = (known after apply)
+      + tags                  = {
+          + "Name"        = "csl-dev-glue"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all              = {
+          + "Name"        = "csl-dev-glue"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + vpc_endpoint_type     = "Interface"
+      + vpc_id                = (known after apply)
+
+      + dns_options (known after apply)
+
+      + subnet_configuration (known after apply)
+    }
+
+  # module.lakehouse.aws_vpc_endpoint.interface["logs"] will be created
+  + resource "aws_vpc_endpoint" "interface" {
+      + arn                   = (known after apply)
+      + cidr_blocks           = (known after apply)
+      + dns_entry             = (known after apply)
+      + id                    = (known after apply)
+      + ip_address_type       = (known after apply)
+      + network_interface_ids = (known after apply)
+      + owner_id              = (known after apply)
+      + policy                = (known after apply)
+      + prefix_list_id        = (known after apply)
+      + private_dns_enabled   = true
+      + region                = "us-east-1"
+      + requester_managed     = (known after apply)
+      + route_table_ids       = (known after apply)
+      + security_group_ids    = (known after apply)
+      + service_name          = "com.amazonaws.us-east-1.logs"
+      + service_region        = (known after apply)
+      + state                 = (known after apply)
+      + subnet_ids            = (known after apply)
+      + tags                  = {
+          + "Name"        = "csl-dev-logs"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all              = {
+          + "Name"        = "csl-dev-logs"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + vpc_endpoint_type     = "Interface"
+      + vpc_id                = (known after apply)
+
+      + dns_options (known after apply)
+
+      + subnet_configuration (known after apply)
+    }
+
+  # module.lakehouse.aws_vpc_endpoint.interface["sts"] will be created
+  + resource "aws_vpc_endpoint" "interface" {
+      + arn                   = (known after apply)
+      + cidr_blocks           = (known after apply)
+      + dns_entry             = (known after apply)
+      + id                    = (known after apply)
+      + ip_address_type       = (known after apply)
+      + network_interface_ids = (known after apply)
+      + owner_id              = (known after apply)
+      + policy                = (known after apply)
+      + prefix_list_id        = (known after apply)
+      + private_dns_enabled   = true
+      + region                = "us-east-1"
+      + requester_managed     = (known after apply)
+      + route_table_ids       = (known after apply)
+      + security_group_ids    = (known after apply)
+      + service_name          = "com.amazonaws.us-east-1.sts"
+      + service_region        = (known after apply)
+      + state                 = (known after apply)
+      + subnet_ids            = (known after apply)
+      + tags                  = {
+          + "Name"        = "csl-dev-sts"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all              = {
+          + "Name"        = "csl-dev-sts"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + vpc_endpoint_type     = "Interface"
+      + vpc_id                = (known after apply)
+
+      + dns_options (known after apply)
+
+      + subnet_configuration (known after apply)
+    }
+
+  # module.lakehouse.aws_vpc_endpoint.s3 will be created
+  + resource "aws_vpc_endpoint" "s3" {
+      + arn                   = (known after apply)
+      + cidr_blocks           = (known after apply)
+      + dns_entry             = (known after apply)
+      + id                    = (known after apply)
+      + ip_address_type       = (known after apply)
+      + network_interface_ids = (known after apply)
+      + owner_id              = (known after apply)
+      + policy                = (known after apply)
+      + prefix_list_id        = (known after apply)
+      + private_dns_enabled   = (known after apply)
+      + region                = "us-east-1"
+      + requester_managed     = (known after apply)
+      + route_table_ids       = (known after apply)
+      + security_group_ids    = (known after apply)
+      + service_name          = "com.amazonaws.us-east-1.s3"
+      + service_region        = (known after apply)
+      + state                 = (known after apply)
+      + subnet_ids            = (known after apply)
+      + tags                  = {
+          + "Name"        = "csl-dev-s3"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + tags_all              = {
+          + "Name"        = "csl-dev-s3"
+          + "environment" = "dev"
+          + "managed_by"  = "terraform"
+          + "project"     = "csl"
+        }
+      + vpc_endpoint_type     = "Gateway"
+      + vpc_id                = (known after apply)
+
+      + dns_options (known after apply)
+
+      + subnet_configuration (known after apply)
+    }
+
+  # module.lakehouse.aws_vpc_security_group_egress_rule.between_workers will be created
+  + resource "aws_vpc_security_group_egress_rule" "between_workers" {
+      + arn                          = (known after apply)
+      + description                  = "Spark driver and executors"
+      + from_port                    = 1024
+      + id                           = (known after apply)
+      + ip_protocol                  = "tcp"
+      + referenced_security_group_id = (known after apply)
+      + region                       = "us-east-1"
+      + security_group_id            = (known after apply)
+      + security_group_rule_id       = (known after apply)
+      + tags_all                     = {}
+      + to_port                      = 65535
+    }
+
+  # module.lakehouse.aws_vpc_security_group_egress_rule.to_s3 will be created
+  + resource "aws_vpc_security_group_egress_rule" "to_s3" {
+      + arn                    = (known after apply)
+      + description            = "S3 gateway endpoint"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + prefix_list_id         = (known after apply)
+      + region                 = "us-east-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags_all               = {}
+      + to_port                = 443
+    }
+
+  # module.lakehouse.aws_vpc_security_group_egress_rule.to_services["https"] will be created
+  + resource "aws_vpc_security_group_egress_rule" "to_services" {
+      + arn                          = (known after apply)
+      + description                  = "https"
+      + from_port                    = 443
+      + id                           = (known after apply)
+      + ip_protocol                  = "tcp"
+      + referenced_security_group_id = (known after apply)
+      + region                       = "us-east-1"
+      + security_group_id            = (known after apply)
+      + security_group_rule_id       = (known after apply)
+      + tags_all                     = {}
+      + to_port                      = 443
+    }
+
+  # module.lakehouse.aws_vpc_security_group_egress_rule.to_services["kafka_iam"] will be created
+  + resource "aws_vpc_security_group_egress_rule" "to_services" {
+      + arn                          = (known after apply)
+      + description                  = "kafka_iam"
+      + from_port                    = 9098
+      + id                           = (known after apply)
+      + ip_protocol                  = "tcp"
+      + referenced_security_group_id = (known after apply)
+      + region                       = "us-east-1"
+      + security_group_id            = (known after apply)
+      + security_group_rule_id       = (known after apply)
+      + tags_all                     = {}
+      + to_port                      = 9098
+    }
+
+  # module.lakehouse.aws_vpc_security_group_ingress_rule.between_workers will be created
+  + resource "aws_vpc_security_group_ingress_rule" "between_workers" {
+      + arn                          = (known after apply)
+      + description                  = "Spark driver and executors"
+      + from_port                    = 1024
+      + id                           = (known after apply)
+      + ip_protocol                  = "tcp"
+      + referenced_security_group_id = (known after apply)
+      + region                       = "us-east-1"
+      + security_group_id            = (known after apply)
+      + security_group_rule_id       = (known after apply)
+      + tags_all                     = {}
+      + to_port                      = 65535
+    }
+
+  # module.lakehouse.aws_vpc_security_group_ingress_rule.services["https"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "services" {
+      + arn                          = (known after apply)
+      + description                  = "https"
+      + from_port                    = 443
+      + id                           = (known after apply)
+      + ip_protocol                  = "tcp"
+      + referenced_security_group_id = (known after apply)
+      + region                       = "us-east-1"
+      + security_group_id            = (known after apply)
+      + security_group_rule_id       = (known after apply)
+      + tags_all                     = {}
+      + to_port                      = 443
+    }
+
+  # module.lakehouse.aws_vpc_security_group_ingress_rule.services["kafka_iam"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "services" {
+      + arn                          = (known after apply)
+      + description                  = "kafka_iam"
+      + from_port                    = 9098
+      + id                           = (known after apply)
+      + ip_protocol                  = "tcp"
+      + referenced_security_group_id = (known after apply)
+      + region                       = "us-east-1"
+      + security_group_id            = (known after apply)
+      + security_group_rule_id       = (known after apply)
+      + tags_all                     = {}
+      + to_port                      = 9098
+    }
+
+Plan: 73 to add, 0 to change, 0 to destroy.
+
+─────────────────────────────────────────────────────────────────────────────
+
+Note: You didn't use the -out option to save this plan, so Terraform can't
+guarantee to take exactly these actions if you run "terraform apply" now.

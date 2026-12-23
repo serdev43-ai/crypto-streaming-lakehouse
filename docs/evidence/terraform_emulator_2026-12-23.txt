@@ -1,0 +1,160 @@
+make tf-emulator, 2026-12-23 (UTC). AWS Emulator 1.0.1367-1 on this machine, not AWS; Terraform 1.17.3, provider hashicorp/aws 6.75.0.
+Shortened: the plan of the 73 resources is in terraform_plan.txt; here one line per resource and the summaries.
+
+Plan: 73 to add, 0 to change, 0 to destroy.
+aws_cloudwatch_log_group.spark: Creation complete after 0s [id=/emr-serverless/csl-emulator]
+aws_athena_workgroup.this: Creation complete after 0s [id=csl-emulator]
+aws_vpc.this: Creation complete after 0s [id=vpc-0000000000000008f]
+aws_subnet.private[1]: Creation complete after 0s [id=subnet-0000000000000009e]
+aws_subnet.private[0]: Creation complete after 0s [id=subnet-0000000000000009c]
+aws_s3_bucket.this["gold"]: Creation complete after 0s [id=csl-emulator-gold-000000000000]
+aws_s3_bucket.this["silver"]: Creation complete after 0s [id=csl-emulator-silver-000000000000]
+aws_s3_bucket.this["checkpoints"]: Creation complete after 0s [id=csl-emulator-checkpoints-000000000000]
+aws_s3_bucket.this["bronze"]: Creation complete after 0s [id=csl-emulator-bronze-000000000000]
+aws_s3_bucket_public_access_block.this["checkpoints"]: Creation complete after 0s [id=csl-emulator-checkpoints-000000000000]
+aws_s3_bucket_public_access_block.this["bronze"]: Creation complete after 0s [id=csl-emulator-bronze-000000000000]
+aws_s3_bucket_public_access_block.this["silver"]: Creation complete after 0s [id=csl-emulator-silver-000000000000]
+aws_s3_bucket_public_access_block.this["gold"]: Creation complete after 0s [id=csl-emulator-gold-000000000000]
+aws_s3_bucket_server_side_encryption_configuration.this["checkpoints"]: Creation complete after 0s [id=csl-emulator-checkpoints-000000000000]
+aws_s3_bucket_server_side_encryption_configuration.this["gold"]: Creation complete after 0s [id=csl-emulator-gold-000000000000]
+aws_s3_bucket_server_side_encryption_configuration.this["bronze"]: Creation complete after 0s [id=csl-emulator-bronze-000000000000]
+aws_s3_bucket_server_side_encryption_configuration.this["silver"]: Creation complete after 0s [id=csl-emulator-silver-000000000000]
+aws_route_table.private: Creation complete after 0s [id=rtb-0000000000000009b]
+aws_glue_catalog_database.this["silver"]: Creation complete after 0s [id=000000000000:csl_emulator_silver]
+aws_glue_catalog_database.this["gold"]: Creation complete after 0s [id=000000000000:csl_emulator_gold]
+aws_glue_catalog_database.this["bronze"]: Creation complete after 0s [id=000000000000:csl_emulator_bronze]
+aws_s3_bucket_policy.tls_only["checkpoints"]: Creation complete after 0s [id=csl-emulator-checkpoints-000000000000]
+aws_s3_bucket_policy.tls_only["gold"]: Creation complete after 0s [id=csl-emulator-gold-000000000000]
+aws_s3_bucket_policy.tls_only["bronze"]: Creation complete after 0s [id=csl-emulator-bronze-000000000000]
+aws_s3_bucket_policy.tls_only["silver"]: Creation complete after 0s [id=csl-emulator-silver-000000000000]
+aws_route_table_association.private[0]: Creation complete after 0s [id=rtbassoc-000000000000000a0]
+aws_route_table_association.private[1]: Creation complete after 0s [id=rtbassoc-000000000000000a1]
+aws_glue_catalog_table.this["silver.quotes_rejected"]: Creation complete after 0s [id=000000000000:csl_emulator_silver:quotes_rejected]
+aws_glue_catalog_table.this["gold.reconciliation_daily"]: Creation complete after 0s [id=000000000000:csl_emulator_gold:reconciliation_daily]
+aws_glue_catalog_table.this["gold.anomalies_1m"]: Creation complete after 0s [id=000000000000:csl_emulator_gold:anomalies_1m]
+aws_security_group.services: Creation complete after 0s [id=sg-00000000000000099]
+aws_security_group.clients: Creation complete after 0s [id=sg-00000000000000097]
+aws_glue_catalog_table.this["bronze._backfill_manifest"]: Creation complete after 0s [id=000000000000:csl_emulator_bronze:_backfill_manifest]
+aws_glue_catalog_table.this["silver.trades"]: Creation complete after 0s [id=000000000000:csl_emulator_silver:trades]
+aws_glue_catalog_table.this["bronze.trades_dump"]: Creation complete after 0s [id=000000000000:csl_emulator_bronze:trades_dump]
+aws_glue_catalog_table.this["gold.ohlcv_5m"]: Creation complete after 0s [id=000000000000:csl_emulator_gold:ohlcv_5m]
+aws_glue_catalog_table.this["bronze.quotes_raw"]: Creation complete after 0s [id=000000000000:csl_emulator_bronze:quotes_raw]
+aws_glue_catalog_table.this["silver.trades_rejected"]: Creation complete after 1s [id=000000000000:csl_emulator_silver:trades_rejected]
+aws_glue_catalog_table.this["gold.dq_results"]: Creation complete after 0s [id=000000000000:csl_emulator_gold:dq_results]
+aws_glue_catalog_table.this["gold.ohlcv_1m"]: Creation complete after 0s [id=000000000000:csl_emulator_gold:ohlcv_1m]
+aws_glue_catalog_table.this["bronze.trades_raw"]: Creation complete after 0s [id=000000000000:csl_emulator_bronze:trades_raw]
+aws_glue_catalog_table.this["gold.spread_1m"]: Creation complete after 0s [id=000000000000:csl_emulator_gold:spread_1m]
+aws_glue_catalog_table.this["silver.quotes"]: Creation complete after 0s [id=000000000000:csl_emulator_silver:quotes]
+aws_vpc_security_group_egress_rule.to_services["https"]: Creation complete after 0s [id=sgr-000000000000000a3]
+aws_vpc_security_group_egress_rule.to_services["kafka_iam"]: Creation complete after 0s [id=sgr-000000000000000a4]
+aws_vpc_security_group_ingress_rule.between_workers: Creation complete after 0s [id=sgr-000000000000000a5]
+aws_vpc_security_group_egress_rule.between_workers: Creation complete after 0s [id=sgr-000000000000000aa]
+aws_s3_bucket_versioning.this["checkpoints"]: Creation complete after 2s [id=csl-emulator-checkpoints-000000000000]
+aws_vpc_security_group_ingress_rule.services["kafka_iam"]: Creation complete after 0s [id=sgr-000000000000000b3]
+aws_s3_bucket_versioning.this["gold"]: Creation complete after 2s [id=csl-emulator-gold-000000000000]
+aws_s3_bucket_versioning.this["bronze"]: Creation complete after 2s [id=csl-emulator-bronze-000000000000]
+aws_s3_bucket_versioning.this["silver"]: Creation complete after 2s [id=csl-emulator-silver-000000000000]
+aws_vpc_security_group_ingress_rule.services["https"]: Creation complete after 0s [id=sgr-000000000000000ba]
+aws_athena_named_query.this["candles_one_hour_ago"]: Creation complete after 0s [id=613c8b9f-6fdc-4f8a-bec0-1f35b95eded8]
+aws_athena_named_query.this["latest_candles"]: Creation complete after 0s [id=8dac9320-06e1-4a69-8de9-8e1bc7eb6279]
+aws_athena_named_query.this["duplicate_trades"]: Creation complete after 0s [id=70b18917-8e69-4974-8cc7-6e15f465f711]
+aws_msk_serverless_cluster.this: Creation complete after 3s [id=arn:aws:kafka:us-east-1:000000000000:cluster/csl-emulator/11f77035-3f01-46c0-890f-519428590bde-s2]
+aws_iam_role.this["analyst"]: Creation complete after 0s [id=csl-emulator-analyst]
+aws_iam_role.this["producer"]: Creation complete after 0s [id=csl-emulator-producer]
+aws_iam_role.this["spark"]: Creation complete after 0s [id=csl-emulator-spark]
+aws_iam_role_policy.this["analyst"]: Creation complete after 0s [id=csl-emulator-analyst:analyst]
+aws_iam_role_policy.this["producer"]: Creation complete after 0s [id=csl-emulator-producer:producer]
+aws_iam_role_policy.this["spark"]: Creation complete after 0s [id=csl-emulator-spark:spark]
+aws_vpc_endpoint.s3: Creation complete after 5s [id=vpce-000000000000000a2]
+aws_vpc_security_group_egress_rule.to_s3: Creation complete after 0s [id=sgr-000000000000000bb]
+aws_vpc_endpoint.interface["sts"]: Creation complete after 5s [id=vpce-000000000000000a8]
+aws_vpc_endpoint.interface["logs"]: Creation complete after 5s [id=vpce-000000000000000ad]
+aws_vpc_endpoint.interface["glue"]: Creation complete after 5s [id=vpce-000000000000000b1]
+aws_emrserverless_application.spark: Creation complete after 30s [id=0000000000000001]
+aws_s3_bucket_lifecycle_configuration.this["gold"]: Creation complete after 55s [id=csl-emulator-gold-000000000000]
+aws_s3_bucket_lifecycle_configuration.this["checkpoints"]: Creation complete after 55s [id=csl-emulator-checkpoints-000000000000]
+aws_s3_bucket_lifecycle_configuration.this["silver"]: Creation complete after 55s [id=csl-emulator-silver-000000000000]
+aws_s3_bucket_lifecycle_configuration.this["bronze"]: Creation complete after 55s [id=csl-emulator-bronze-000000000000]
+Apply complete! Resources: 73 added, 0 changed, 0 destroyed.
+--- a second plan must be empty
+No changes. Your infrastructure matches the configuration.
+emulator memory: 723.6MiB / 1GiB
+Plan: 0 to add, 0 to change, 73 to destroy.
+aws_athena_named_query.this["candles_one_hour_ago"]: Destruction complete after 0s
+aws_iam_role_policy.this["spark"]: Destruction complete after 0s
+aws_s3_bucket_server_side_encryption_configuration.this["gold"]: Destruction complete after 0s
+aws_vpc_security_group_ingress_rule.services["kafka_iam"]: Destruction complete after 0s
+aws_s3_bucket_policy.tls_only["silver"]: Destruction complete after 0s
+aws_vpc_security_group_ingress_rule.between_workers: Destruction complete after 0s
+aws_glue_catalog_table.this["bronze.trades_raw"]: Destruction complete after 0s
+aws_s3_bucket_policy.tls_only["checkpoints"]: Destruction complete after 0s
+aws_glue_catalog_table.this["silver.trades_rejected"]: Destruction complete after 0s
+aws_glue_catalog_table.this["bronze.quotes_raw"]: Destruction complete after 0s
+aws_s3_bucket_lifecycle_configuration.this["gold"]: Destruction complete after 0s
+aws_iam_role_policy.this["producer"]: Destruction complete after 1s
+aws_glue_catalog_table.this["gold.anomalies_1m"]: Destruction complete after 0s
+aws_iam_role_policy.this["analyst"]: Destruction complete after 0s
+aws_glue_catalog_table.this["bronze.trades_dump"]: Destruction complete after 1s
+aws_glue_catalog_table.this["gold.ohlcv_5m"]: Destruction complete after 0s
+aws_s3_bucket_policy.tls_only["gold"]: Destruction complete after 1s
+aws_s3_bucket_server_side_encryption_configuration.this["checkpoints"]: Destruction complete after 0s
+aws_glue_catalog_table.this["gold.reconciliation_daily"]: Destruction complete after 0s
+aws_s3_bucket_policy.tls_only["bronze"]: Destruction complete after 0s
+aws_s3_bucket_lifecycle_configuration.this["checkpoints"]: Destruction complete after 0s
+aws_s3_bucket_server_side_encryption_configuration.this["bronze"]: Destruction complete after 0s
+aws_glue_catalog_table.this["gold.dq_results"]: Destruction complete after 0s
+aws_glue_catalog_table.this["silver.quotes"]: Destruction complete after 0s
+aws_s3_bucket_lifecycle_configuration.this["silver"]: Destruction complete after 0s
+aws_glue_catalog_table.this["gold.spread_1m"]: Destruction complete after 0s
+aws_route_table_association.private[0]: Destruction complete after 0s
+aws_vpc_security_group_egress_rule.to_s3: Destruction complete after 0s
+aws_glue_catalog_table.this["silver.quotes_rejected"]: Destruction complete after 0s
+aws_route_table_association.private[1]: Destruction complete after 0s
+aws_glue_catalog_table.this["silver.trades"]: Destruction complete after 0s
+aws_glue_catalog_table.this["gold.ohlcv_1m"]: Destruction complete after 0s
+aws_vpc_security_group_egress_rule.to_services["https"]: Destruction complete after 0s
+aws_vpc_security_group_egress_rule.between_workers: Destruction complete after 0s
+aws_athena_named_query.this["latest_candles"]: Destruction complete after 0s
+aws_glue_catalog_table.this["bronze._backfill_manifest"]: Destruction complete after 0s
+aws_s3_bucket_server_side_encryption_configuration.this["silver"]: Destruction complete after 0s
+aws_athena_named_query.this["duplicate_trades"]: Destruction complete after 0s
+aws_vpc_security_group_ingress_rule.services["https"]: Destruction complete after 0s
+aws_vpc_security_group_egress_rule.to_services["kafka_iam"]: Destruction complete after 0s
+aws_s3_bucket_lifecycle_configuration.this["bronze"]: Destruction complete after 0s
+aws_iam_role.this["spark"]: Destruction complete after 0s
+aws_s3_bucket_public_access_block.this["silver"]: Destruction complete after 0s
+aws_iam_role.this["producer"]: Destruction complete after 0s
+aws_iam_role.this["analyst"]: Destruction complete after 0s
+aws_s3_bucket_public_access_block.this["bronze"]: Destruction complete after 0s
+aws_s3_bucket_public_access_block.this["checkpoints"]: Destruction complete after 0s
+aws_s3_bucket_public_access_block.this["gold"]: Destruction complete after 0s
+aws_s3_bucket_versioning.this["bronze"]: Destruction complete after 0s
+aws_s3_bucket_versioning.this["checkpoints"]: Destruction complete after 0s
+aws_s3_bucket_versioning.this["gold"]: Destruction complete after 0s
+aws_s3_bucket_versioning.this["silver"]: Destruction complete after 0s
+aws_athena_workgroup.this: Destruction complete after 0s
+aws_glue_catalog_database.this["silver"]: Destruction complete after 0s
+aws_glue_catalog_database.this["gold"]: Destruction complete after 0s
+aws_glue_catalog_database.this["bronze"]: Destruction complete after 0s
+aws_msk_serverless_cluster.this: Destruction complete after 0s
+aws_s3_bucket.this["checkpoints"]: Destruction complete after 0s
+aws_s3_bucket.this["gold"]: Destruction complete after 0s
+aws_s3_bucket.this["silver"]: Destruction complete after 0s
+aws_s3_bucket.this["bronze"]: Destruction complete after 0s
+aws_vpc_endpoint.interface["glue"]: Destruction complete after 11s
+aws_vpc_endpoint.interface["logs"]: Destruction complete after 10s
+aws_vpc_endpoint.interface["sts"]: Destruction complete after 10s
+aws_security_group.services: Destruction complete after 0s
+aws_vpc_endpoint.s3: Destruction complete after 10s
+aws_route_table.private: Destruction complete after 0s
+aws_emrserverless_application.spark: Destruction complete after 30s
+aws_security_group.clients: Destruction complete after 0s
+aws_subnet.private[0]: Destruction complete after 0s
+aws_subnet.private[1]: Destruction complete after 0s
+aws_cloudwatch_log_group.spark: Destruction complete after 0s
+aws_vpc.this: Destruction complete after 0s
+Destroy complete! Resources: 73 destroyed.
+--- hosts the provider sent requests to
+  12 https://000000000000.localhost:9297
+ 831 https://127.0.0.1:9297
+exit=0

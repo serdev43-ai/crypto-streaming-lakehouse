@@ -1,0 +1,1367 @@
+{
+  "bronze.trades_raw": {
+    "namespace": "bronze",
+    "name": "trades_raw",
+    "columns": [
+      {
+        "id": 1,
+        "name": "kafka_topic",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 2,
+        "name": "kafka_partition",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 3,
+        "name": "kafka_offset",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 4,
+        "name": "kafka_ts",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 5,
+        "name": "kafka_key",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 6,
+        "name": "schema_id",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 7,
+        "name": "decode_ok",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "id": 8,
+        "name": "raw_value",
+        "type": "binary",
+        "required": false
+      },
+      {
+        "id": 9,
+        "name": "symbol",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 10,
+        "name": "trade_id",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 11,
+        "name": "price",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 12,
+        "name": "qty",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 13,
+        "name": "trade_time",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 14,
+        "name": "event_time",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 15,
+        "name": "buyer_is_maker",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "id": 16,
+        "name": "ingest_ts",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 17,
+        "name": "producer_id",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 18,
+        "name": "source",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 19,
+        "name": "schema_version",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 20,
+        "name": "bronze_ingested_at",
+        "type": "timestamptz",
+        "required": false
+      }
+    ],
+    "partitions": [
+      {
+        "source": "trade_time",
+        "transform": "day",
+        "name": "trade_time_day"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd",
+      "write.distribution-mode": "none",
+      "write.metadata.delete-after-commit.enabled": "true",
+      "write.metadata.previous-versions-max": "50"
+    }
+  },
+  "bronze.quotes_raw": {
+    "namespace": "bronze",
+    "name": "quotes_raw",
+    "columns": [
+      {
+        "id": 1,
+        "name": "kafka_topic",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 2,
+        "name": "kafka_partition",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 3,
+        "name": "kafka_offset",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 4,
+        "name": "kafka_ts",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 5,
+        "name": "kafka_key",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 6,
+        "name": "schema_id",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 7,
+        "name": "decode_ok",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "id": 8,
+        "name": "raw_value",
+        "type": "binary",
+        "required": false
+      },
+      {
+        "id": 9,
+        "name": "symbol",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 10,
+        "name": "update_id",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 11,
+        "name": "bid_px",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 12,
+        "name": "bid_qty",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 13,
+        "name": "ask_px",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 14,
+        "name": "ask_qty",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 15,
+        "name": "ingest_ts",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 16,
+        "name": "producer_id",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 17,
+        "name": "bronze_ingested_at",
+        "type": "timestamptz",
+        "required": false
+      }
+    ],
+    "partitions": [
+      {
+        "source": "ingest_ts",
+        "transform": "day",
+        "name": "ingest_ts_day"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd",
+      "write.distribution-mode": "none",
+      "write.metadata.delete-after-commit.enabled": "true",
+      "write.metadata.previous-versions-max": "50"
+    }
+  },
+  "silver.trades": {
+    "namespace": "silver",
+    "name": "trades",
+    "columns": [
+      {
+        "id": 1,
+        "name": "symbol",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 2,
+        "name": "trade_id",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 3,
+        "name": "price",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 4,
+        "name": "qty",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 5,
+        "name": "quote_qty",
+        "type": "decimal(38,16)",
+        "required": true
+      },
+      {
+        "id": 6,
+        "name": "side",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 7,
+        "name": "buyer_is_maker",
+        "type": "boolean",
+        "required": true
+      },
+      {
+        "id": 8,
+        "name": "trade_time",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 9,
+        "name": "event_time",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 10,
+        "name": "ingest_ts",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 11,
+        "name": "is_late",
+        "type": "boolean",
+        "required": true
+      },
+      {
+        "id": 12,
+        "name": "source",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 13,
+        "name": "producer_id",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 14,
+        "name": "kafka_partition",
+        "type": "int",
+        "required": true
+      },
+      {
+        "id": 15,
+        "name": "kafka_offset",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 16,
+        "name": "silver_loaded_at",
+        "type": "timestamptz",
+        "required": true
+      }
+    ],
+    "partitions": [
+      {
+        "source": "trade_time",
+        "transform": "day",
+        "name": "trade_time_day"
+      }
+    ],
+    "sort": [
+      "symbol",
+      "trade_id"
+    ],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd",
+      "write.metadata.delete-after-commit.enabled": "true",
+      "write.metadata.previous-versions-max": "50"
+    }
+  },
+  "silver.trades_rejected": {
+    "namespace": "silver",
+    "name": "trades_rejected",
+    "columns": [
+      {
+        "id": 1,
+        "name": "kafka_topic",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 2,
+        "name": "kafka_partition",
+        "type": "int",
+        "required": true
+      },
+      {
+        "id": 3,
+        "name": "kafka_offset",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 4,
+        "name": "symbol",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 5,
+        "name": "trade_id",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 6,
+        "name": "price",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 7,
+        "name": "qty",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 8,
+        "name": "trade_time",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 9,
+        "name": "ingest_ts",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 10,
+        "name": "reject_reason",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 11,
+        "name": "rejected_at",
+        "type": "timestamptz",
+        "required": true
+      }
+    ],
+    "partitions": [
+      {
+        "source": "rejected_at",
+        "transform": "day",
+        "name": "rejected_at_day"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd"
+    }
+  },
+  "silver.quotes": {
+    "namespace": "silver",
+    "name": "quotes",
+    "columns": [
+      {
+        "id": 1,
+        "name": "symbol",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 2,
+        "name": "update_id",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 3,
+        "name": "bid_px",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 4,
+        "name": "bid_qty",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 5,
+        "name": "ask_px",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 6,
+        "name": "ask_qty",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 7,
+        "name": "mid",
+        "type": "decimal(31,10)",
+        "required": true
+      },
+      {
+        "id": 8,
+        "name": "spread",
+        "type": "decimal(29,8)",
+        "required": true
+      },
+      {
+        "id": 9,
+        "name": "spread_bps",
+        "type": "decimal(18,6)",
+        "required": true
+      },
+      {
+        "id": 10,
+        "name": "ingest_ts",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 11,
+        "name": "producer_id",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 12,
+        "name": "kafka_partition",
+        "type": "int",
+        "required": true
+      },
+      {
+        "id": 13,
+        "name": "kafka_offset",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 14,
+        "name": "silver_loaded_at",
+        "type": "timestamptz",
+        "required": true
+      }
+    ],
+    "partitions": [
+      {
+        "source": "ingest_ts",
+        "transform": "day",
+        "name": "ingest_ts_day"
+      }
+    ],
+    "sort": [
+      "symbol",
+      "update_id"
+    ],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd",
+      "write.metadata.delete-after-commit.enabled": "true",
+      "write.metadata.previous-versions-max": "50"
+    }
+  },
+  "silver.quotes_rejected": {
+    "namespace": "silver",
+    "name": "quotes_rejected",
+    "columns": [
+      {
+        "id": 1,
+        "name": "kafka_topic",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 2,
+        "name": "kafka_partition",
+        "type": "int",
+        "required": true
+      },
+      {
+        "id": 3,
+        "name": "kafka_offset",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 4,
+        "name": "symbol",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 5,
+        "name": "update_id",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 6,
+        "name": "bid_px",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 7,
+        "name": "ask_px",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 8,
+        "name": "ingest_ts",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 9,
+        "name": "reject_reason",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 10,
+        "name": "rejected_at",
+        "type": "timestamptz",
+        "required": true
+      }
+    ],
+    "partitions": [
+      {
+        "source": "rejected_at",
+        "transform": "day",
+        "name": "rejected_at_day"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd"
+    }
+  },
+  "gold.ohlcv_1m": {
+    "namespace": "gold",
+    "name": "ohlcv_1m",
+    "columns": [
+      {
+        "id": 1,
+        "name": "symbol",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 2,
+        "name": "window_start",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 3,
+        "name": "window_end",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 4,
+        "name": "open",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 5,
+        "name": "high",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 6,
+        "name": "low",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 7,
+        "name": "close",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 8,
+        "name": "volume",
+        "type": "decimal(38,8)",
+        "required": true
+      },
+      {
+        "id": 9,
+        "name": "quote_volume",
+        "type": "decimal(38,16)",
+        "required": true
+      },
+      {
+        "id": 10,
+        "name": "vwap",
+        "type": "decimal(38,8)",
+        "required": true
+      },
+      {
+        "id": 11,
+        "name": "trade_count",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 12,
+        "name": "taker_buy_volume",
+        "type": "decimal(38,8)",
+        "required": true
+      },
+      {
+        "id": 13,
+        "name": "first_trade_id",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 14,
+        "name": "last_trade_id",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 15,
+        "name": "is_final",
+        "type": "boolean",
+        "required": true
+      },
+      {
+        "id": 16,
+        "name": "updated_at",
+        "type": "timestamptz",
+        "required": true
+      }
+    ],
+    "partitions": [
+      {
+        "source": "window_start",
+        "transform": "day",
+        "name": "window_start_day"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd",
+      "write.metadata.delete-after-commit.enabled": "true",
+      "write.metadata.previous-versions-max": "50"
+    }
+  },
+  "gold.ohlcv_5m": {
+    "namespace": "gold",
+    "name": "ohlcv_5m",
+    "columns": [
+      {
+        "id": 1,
+        "name": "symbol",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 2,
+        "name": "window_start",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 3,
+        "name": "window_end",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 4,
+        "name": "open",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 5,
+        "name": "high",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 6,
+        "name": "low",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 7,
+        "name": "close",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 8,
+        "name": "volume",
+        "type": "decimal(38,8)",
+        "required": true
+      },
+      {
+        "id": 9,
+        "name": "quote_volume",
+        "type": "decimal(38,16)",
+        "required": true
+      },
+      {
+        "id": 10,
+        "name": "vwap",
+        "type": "decimal(38,8)",
+        "required": true
+      },
+      {
+        "id": 11,
+        "name": "trade_count",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 12,
+        "name": "taker_buy_volume",
+        "type": "decimal(38,8)",
+        "required": true
+      },
+      {
+        "id": 13,
+        "name": "first_trade_id",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 14,
+        "name": "last_trade_id",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 15,
+        "name": "is_final",
+        "type": "boolean",
+        "required": true
+      },
+      {
+        "id": 16,
+        "name": "updated_at",
+        "type": "timestamptz",
+        "required": true
+      }
+    ],
+    "partitions": [
+      {
+        "source": "window_start",
+        "transform": "day",
+        "name": "window_start_day"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd",
+      "write.metadata.delete-after-commit.enabled": "true",
+      "write.metadata.previous-versions-max": "50"
+    }
+  },
+  "gold.spread_1m": {
+    "namespace": "gold",
+    "name": "spread_1m",
+    "columns": [
+      {
+        "id": 1,
+        "name": "symbol",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 2,
+        "name": "window_start",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 3,
+        "name": "window_end",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 4,
+        "name": "avg_spread_bps",
+        "type": "decimal(18,6)",
+        "required": true
+      },
+      {
+        "id": 5,
+        "name": "min_spread_bps",
+        "type": "decimal(18,6)",
+        "required": true
+      },
+      {
+        "id": 6,
+        "name": "max_spread_bps",
+        "type": "decimal(18,6)",
+        "required": true
+      },
+      {
+        "id": 7,
+        "name": "avg_spread",
+        "type": "decimal(29,8)",
+        "required": true
+      },
+      {
+        "id": 8,
+        "name": "update_count",
+        "type": "long",
+        "required": true
+      },
+      {
+        "id": 9,
+        "name": "last_mid",
+        "type": "decimal(31,10)",
+        "required": true
+      },
+      {
+        "id": 10,
+        "name": "is_final",
+        "type": "boolean",
+        "required": true
+      },
+      {
+        "id": 11,
+        "name": "updated_at",
+        "type": "timestamptz",
+        "required": true
+      }
+    ],
+    "partitions": [
+      {
+        "source": "window_start",
+        "transform": "day",
+        "name": "window_start_day"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd",
+      "write.metadata.delete-after-commit.enabled": "true",
+      "write.metadata.previous-versions-max": "50"
+    }
+  },
+  "gold.anomalies_1m": {
+    "namespace": "gold",
+    "name": "anomalies_1m",
+    "columns": [
+      {
+        "id": 1,
+        "name": "symbol",
+        "type": "string",
+        "required": true
+      },
+      {
+        "id": 2,
+        "name": "window_start",
+        "type": "timestamptz",
+        "required": true
+      },
+      {
+        "id": 3,
+        "name": "close",
+        "type": "decimal(28,8)",
+        "required": true
+      },
+      {
+        "id": 4,
+        "name": "log_return",
+        "type": "double",
+        "required": false
+      },
+      {
+        "id": 5,
+        "name": "return_z",
+        "type": "double",
+        "required": false
+      },
+      {
+        "id": 6,
+        "name": "volume",
+        "type": "decimal(38,8)",
+        "required": true
+      },
+      {
+        "id": 7,
+        "name": "median_volume",
+        "type": "double",
+        "required": false
+      },
+      {
+        "id": 8,
+        "name": "volume_ratio",
+        "type": "double",
+        "required": false
+      },
+      {
+        "id": 9,
+        "name": "spread_bps",
+        "type": "double",
+        "required": false
+      },
+      {
+        "id": 10,
+        "name": "spread_p99_bps",
+        "type": "double",
+        "required": false
+      },
+      {
+        "id": 11,
+        "name": "history_candles",
+        "type": "int",
+        "required": true
+      },
+      {
+        "id": 12,
+        "name": "is_price_anomaly",
+        "type": "boolean",
+        "required": true
+      },
+      {
+        "id": 13,
+        "name": "is_volume_anomaly",
+        "type": "boolean",
+        "required": true
+      },
+      {
+        "id": 14,
+        "name": "is_spread_anomaly",
+        "type": "boolean",
+        "required": true
+      },
+      {
+        "id": 15,
+        "name": "is_anomaly",
+        "type": "boolean",
+        "required": true
+      },
+      {
+        "id": 16,
+        "name": "updated_at",
+        "type": "timestamptz",
+        "required": true
+      }
+    ],
+    "partitions": [
+      {
+        "source": "window_start",
+        "transform": "day",
+        "name": "window_start_day"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd",
+      "write.metadata.delete-after-commit.enabled": "true",
+      "write.metadata.previous-versions-max": "50"
+    }
+  },
+  "bronze.trades_dump": {
+    "namespace": "bronze",
+    "name": "trades_dump",
+    "columns": [
+      {
+        "id": 1,
+        "name": "dump_date",
+        "type": "date",
+        "required": false
+      },
+      {
+        "id": 2,
+        "name": "symbol",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 3,
+        "name": "trade_id",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 4,
+        "name": "price",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 5,
+        "name": "qty",
+        "type": "decimal(28,8)",
+        "required": false
+      },
+      {
+        "id": 6,
+        "name": "quote_qty",
+        "type": "decimal(38,16)",
+        "required": false
+      },
+      {
+        "id": 7,
+        "name": "trade_time",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 8,
+        "name": "buyer_is_maker",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "id": 9,
+        "name": "is_best_match",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "id": 10,
+        "name": "file_name",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 11,
+        "name": "loaded_at",
+        "type": "timestamptz",
+        "required": false
+      }
+    ],
+    "partitions": [
+      {
+        "source": "dump_date",
+        "transform": "identity",
+        "name": "dump_date"
+      },
+      {
+        "source": "symbol",
+        "transform": "identity",
+        "name": "symbol"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2",
+      "write.parquet.compression-codec": "zstd",
+      "write.distribution-mode": "none"
+    }
+  },
+  "bronze._backfill_manifest": {
+    "namespace": "bronze",
+    "name": "_backfill_manifest",
+    "columns": [
+      {
+        "id": 1,
+        "name": "symbol",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 2,
+        "name": "dump_date",
+        "type": "date",
+        "required": false
+      },
+      {
+        "id": 3,
+        "name": "file_sha256",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 4,
+        "name": "file_rows",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 5,
+        "name": "silver_new",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 6,
+        "name": "ingested_at",
+        "type": "timestamptz",
+        "required": false
+      }
+    ],
+    "partitions": [],
+    "sort": [],
+    "properties": {
+      "format-version": "2"
+    }
+  },
+  "gold.reconciliation_daily": {
+    "namespace": "gold",
+    "name": "reconciliation_daily",
+    "columns": [
+      {
+        "id": 1,
+        "name": "run_ts",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 2,
+        "name": "day",
+        "type": "date",
+        "required": false
+      },
+      {
+        "id": 3,
+        "name": "symbol",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 4,
+        "name": "minutes_official",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 5,
+        "name": "minutes_equal",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 6,
+        "name": "missing_window",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 7,
+        "name": "missing_trades",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 8,
+        "name": "unexplained",
+        "type": "int",
+        "required": false
+      },
+      {
+        "id": 9,
+        "name": "trades_official",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 10,
+        "name": "trades_gold",
+        "type": "long",
+        "required": false
+      },
+      {
+        "id": 11,
+        "name": "volume_official",
+        "type": "decimal(38,8)",
+        "required": false
+      },
+      {
+        "id": 12,
+        "name": "volume_gold",
+        "type": "decimal(38,8)",
+        "required": false
+      }
+    ],
+    "partitions": [],
+    "sort": [],
+    "properties": {
+      "format-version": "2"
+    }
+  },
+  "gold.dq_results": {
+    "namespace": "gold",
+    "name": "dq_results",
+    "columns": [
+      {
+        "id": 1,
+        "name": "run_ts",
+        "type": "timestamptz",
+        "required": false
+      },
+      {
+        "id": 2,
+        "name": "check_name",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 3,
+        "name": "table_name",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 4,
+        "name": "status",
+        "type": "string",
+        "required": false
+      },
+      {
+        "id": 5,
+        "name": "observed",
+        "type": "double",
+        "required": false
+      },
+      {
+        "id": 6,
+        "name": "threshold",
+        "type": "double",
+        "required": false
+      },
+      {
+        "id": 7,
+        "name": "detail",
+        "type": "string",
+        "required": false
+      }
+    ],
+    "partitions": [
+      {
+        "source": "run_ts",
+        "transform": "day",
+        "name": "run_ts_day"
+      }
+    ],
+    "sort": [],
+    "properties": {
+      "format-version": "2"
+    }
+  }
+}
