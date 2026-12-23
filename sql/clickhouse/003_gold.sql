@@ -1,4 +1,4 @@
--- Gold copies written by the Spark gold job after each Iceberg MERGE (csl.serving.clickhouse).
+-- Gold copies written by the Spark gold job before each Iceberg MERGE (csl.serving.clickhouse).
 -- A window is re-sent whenever it is recomputed (late trade, retry, reaggregate), each time
 -- with a newer updated_at; ReplacingMergeTree(updated_at) keeps the newest after merges.
 -- Readers use FINAL (or argMax by updated_at) until the merge has happened. ADR 0009.
