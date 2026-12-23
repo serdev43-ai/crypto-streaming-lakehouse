@@ -99,3 +99,26 @@ def test_dashboards_use_only_provisioned_datasources(path: Path) -> None:
         for target in panel.get("targets", []):
             ref = target["datasource"]
             assert known.get(ref["uid"]) == ref["type"], panel["title"]
+
+
+def test_every_alert_links_to_a_runbook() -> None:
+    for rule in rules():
+        if "alert" in rule:
+            path = ROOT / rule["annotations"]["runbook_url"]
+            assert path.is_file(), rule["alert"]
+            index = (ROOT / "docs/runbooks/README.md").read_text()
+            assert rule["alert"] in index and path.name in index
+
+
+def test_runbook_commands_exist() -> None:
+    """Every `make …` in a runbook is a real target, every relative link a real file."""
+    targets = set(re.findall(r"^([a-z][\w-]*):", (ROOT / "Makefile").read_text(), re.M))
+    drills = re.search(r"^DRILLS = (.*)$", (ROOT / "Makefile").read_text(), re.M)
+    assert drills is not None
+    targets |= {f"drill-{name}" for name in drills[1].split()}
+    for path in (ROOT / "docs/runbooks").glob("*.md"):
+        text = path.read_text()
+        for target in re.findall(r"(?:^|`)make ([a-z][a-z-]*[a-z])", text, re.M):
+            assert target in targets, f"{path.name}: make {target}"
+        for link in re.findall(r"\]\(([\w./-]+\.md)\)", text):
+            assert (path.parent / link).is_file(), f"{path.name}: {link}"
