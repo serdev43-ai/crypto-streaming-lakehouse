@@ -99,15 +99,16 @@ def reaggregate(
                 "symbol", gold.window_start("trade_time", 60).alias("window_start")
             ).distinct()
             one, five = gold.recompute_trades(spark, tables, keys, lo, hi, trade_wm, updated_at)
-            r1 = gold.merge_windows(spark, one, tables.ohlcv_1m, gold.OHLCV_VALUES, lo, hi)
+            r1 = gold.merge_windows(
+                spark, one, tables.ohlcv_1m, gold.OHLCV_VALUES, lo, hi, sink=sink
+            )
             lo5, hi5 = gold.floor_us(lo, 300), gold.floor_us(hi, 300)
-            r5 = gold.merge_windows(spark, five, tables.ohlcv_5m, gold.OHLCV_VALUES, lo5, hi5)
+            r5 = gold.merge_windows(
+                spark, five, tables.ohlcv_5m, gold.OHLCV_VALUES, lo5, hi5, sink=sink
+            )
             totals["windows_1m"] += len(r1.rows)
             totals["windows_5m"] += len(r5.rows)
             totals["revisions"] += r1.revisions + r5.revisions
-            if sink is not None:
-                sink("ohlcv_1m", r1.rows)
-                sink("ohlcv_5m", r5.rows)
         if quote_wm is not None:
             keys = (
                 spark.table(tables.silver_quotes)
@@ -116,11 +117,11 @@ def reaggregate(
                 .distinct()
             )
             sp = gold.recompute_spread(spark, tables, keys, lo, hi, quote_wm, updated_at)
-            rs = gold.merge_windows(spark, sp, tables.spread_1m, gold.SPREAD_VALUES, lo, hi)
+            rs = gold.merge_windows(
+                spark, sp, tables.spread_1m, gold.SPREAD_VALUES, lo, hi, sink=sink
+            )
             totals["spread_1m"] += len(rs.rows)
             totals["revisions"] += rs.revisions
-            if sink is not None:
-                sink("spread_1m", rs.rows)
         log.info("reaggregate_chunk", lo_us=lo, hi_us=hi, **totals)
     return totals
 

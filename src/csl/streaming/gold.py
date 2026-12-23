@@ -17,9 +17,11 @@ each batch also closes windows that no new row touched but that the watermark ha
 Anomalies are evaluated on the driver for final 1m candles that have no anomaly row yet, one
 minute behind the watermark so the matching spread minute is usually written already.
 
-After each Iceberg MERGE the same rows go to the optional serving sink (ClickHouse,
-ReplacingMergeTree on updated_at, ADR 0009). The sink runs after the Iceberg commit, so a sink
-failure fails the batch, Spark retries it, and the retry rewrites identical Iceberg rows.
+The same rows go to the optional serving sink (ClickHouse, ReplacingMergeTree on updated_at,
+ADR 0009) BEFORE each Iceberg MERGE. Iceberg decides what is still to do: which windows are open,
+which candles have no anomaly row. If the MERGE came first and the driver died before the sink,
+the retry would find nothing to do and ClickHouse would never get those rows. This way round the
+retry sends them again, and ClickHouse replaces the first copy.
 """
 
 from __future__ import annotations
@@ -243,6 +245,7 @@ def merge_windows(
     lo_us: int,
     hi_us: int,
     close_before: tuple[int, datetime] | None = None,
+    sink: Sink | None = None,
 ) -> MergeResult:
     """Upsert recomputed windows. `lo_us..hi_us` bounds window_start on both sides so Iceberg
     only reads the target files that can match (same pruning idea as silver, ADR 0007).
@@ -290,6 +293,8 @@ def merge_windows(
         rows += closed
         lo_us = min([lo_us, *(_epoch_us(r["window_start"]) for r in closed)])
     if rows:
+        if sink is not None:
+            sink(target.rsplit(".", 1)[-1], rows)  # before the MERGE, see the module docstring
         view = target.replace(".", "_") + "_src"
         schema = upsert.drop("_revised").schema
         local_frame(spark, rows, schema.simpleString()).createOrReplaceTempView(view)
@@ -402,6 +407,7 @@ def evaluate_anomalies(
     watermark_us: int,
     settings: Settings,
     updated_at: datetime,
+    sink: Sink | None = None,
 ) -> list[dict[str, Any]]:
     """Score final 1m candles that have no anomaly row yet; returns the new anomaly rows."""
     from pyspark.sql import functions as F  # noqa: PLC0415
@@ -491,6 +497,8 @@ def evaluate_anomalies(
                 }
             )
     if out:
+        if sink is not None:
+            sink("anomalies_1m", out)  # before the MERGE, see the module docstring
         view = "gold_anomalies_src"
         local_frame(spark, out, f"struct<{ANOMALY_SCHEMA}>").createOrReplaceTempView(view)
         merge_with_retry(
@@ -543,18 +551,15 @@ def process_trades(
         one, five = recompute_trades(spark, tables, keys, lo, hi, watermark, updated_at)
         lo5, hi5 = floor_us(lo, 300), floor_us(hi, 300)
         close = (watermark, updated_at)
-        r1 = merge_windows(spark, one, tables.ohlcv_1m, OHLCV_VALUES, floor_us(lo, 60), hi, close)
-        r5 = merge_windows(spark, five, tables.ohlcv_5m, OHLCV_VALUES, lo5, hi5, close)
+        r1 = merge_windows(
+            spark, one, tables.ohlcv_1m, OHLCV_VALUES, floor_us(lo, 60), hi, close, sink
+        )
+        r5 = merge_windows(spark, five, tables.ohlcv_5m, OHLCV_VALUES, lo5, hi5, close, sink)
         symbols = sorted({r["symbol"] for r in r1.rows})  # recomputed and just closed
         keys.unpersist()
     finally:
         batch.unpersist()
-    anomalies = evaluate_anomalies(spark, tables, symbols, watermark, settings, updated_at)
-    if sink is not None:
-        sink("ohlcv_1m", r1.rows)
-        sink("ohlcv_5m", r5.rows)
-        if anomalies:
-            sink("anomalies_1m", anomalies)
+    anomalies = evaluate_anomalies(spark, tables, symbols, watermark, settings, updated_at, sink)
     counts = {
         "windows_1m": len(r1.rows) - r1.closed,
         "windows_5m": len(r5.rows) - r5.closed,
@@ -596,12 +601,11 @@ def process_quotes(
             floor_us(lo, 60),
             hi,
             (watermark, updated_at),
+            sink,
         )
         keys.unpersist()
     finally:
         batch.unpersist()
-    if sink is not None:
-        sink("spread_1m", result.rows)
     counts = {
         "windows_1m": len(result.rows) - result.closed,
         "closed": result.closed,

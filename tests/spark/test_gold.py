@@ -222,6 +222,38 @@ def test_spread_minute_statistics(tables: SparkSession, settings: Settings) -> N
     assert s.is_final  # watermark 12:01:05
 
 
+@pytest.mark.parametrize("dies_at", ["ohlcv_1m", "ohlcv_5m", "anomalies_1m"])
+def test_a_retry_after_a_crash_sends_closed_windows_and_anomalies_again(
+    tables: SparkSession, settings: Settings, dies_at: str
+) -> None:
+    """Live finding (2026-12-23): the driver was killed after the MERGE had marked a minute final
+    and before ClickHouse got it. The retry saw a final minute and never sent it."""
+    first = [("BTCUSDT", 1, "100", "1", at(10), False)]
+    process_trades(write_trades(tables, first), 0, settings, TABLES, now=NOW)
+    served: dict[str, dict[tuple[str, datetime], bool]] = {}
+
+    def sink(table: str, rows: list[dict[str, Any]]) -> None:
+        if table == dies_at and table not in served:
+            served[table] = {}
+            raise RuntimeError("killed")
+        for r in rows:
+            served.setdefault(table, {})[r["symbol"], r["window_start"]] = r.get("is_final", True)
+
+    batch = write_trades(
+        tables,
+        [("BTCUSDT", 2, "101", "1", at(400), False), ("ETHUSDT", 1, "3000", "1", at(401), False)],
+    )
+    with pytest.raises(RuntimeError, match="killed"):
+        process_trades(batch, 1, settings, TABLES, sink, now=NOW)
+    process_trades(batch, 1, settings, TABLES, sink, now=NOW + timedelta(seconds=30))
+
+    for name in ("ohlcv_1m", "ohlcv_5m", "anomalies_1m"):
+        gold = tables.table(getattr(TABLES, name)).collect()
+        stored = {(r.symbol, r.window_start): getattr(r, "is_final", True) for r in gold}
+        assert served[name] == stored, name
+    assert served["ohlcv_1m"]["BTCUSDT", T0] and served["ohlcv_5m"]["BTCUSDT", T0]
+
+
 def test_price_and_volume_spike_is_flagged_and_sent_to_the_sink(
     tables: SparkSession, settings: Settings
 ) -> None:
