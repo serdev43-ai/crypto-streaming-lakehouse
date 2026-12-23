@@ -21,7 +21,7 @@ No silent loss, no duplicates on Kafka, stay within Binance limits, explainable 
 - **Back-pressure:** reader → bounded `asyncio.Queue(10 000)` → writer. A full queue blocks the reader (time measured in `producer_queue_full_wait_seconds_total`); a full librdkafka buffer makes the writer `poll()` and retry. Nothing is dropped silently.
 - **DLQ:** frames that fail JSON parsing, validation or Avro serialisation go to `md.dlq.v1` with the raw payload and an error type; the loop never crashes on bad input.
 - **Replay mode** (`PRODUCER_SOURCE=replay`): the same pipeline reads a recorded JSONL capture. Used in tests and as the fallback when Binance is unreachable.
-- **Schemas are not auto-registered** (`auto.register.schemas=false`, `use.latest.version=true`); the producer checks at start-up that every subject exists and fails fast otherwise.
+- **Schemas are not auto-registered** (`auto.register.schemas=false`). The producer writes with the schema it was built with and refuses to start when that schema is not a registered version of the subject. Until Phase 7 it used `use.latest.version=true`, as the brief says. That is unsafe during a schema change: a producer restarted between registration and the Spark restart would write ids Spark does not know yet.
 
 ### Consequences
 - Gap state is in memory: across a producer restart the first trade per symbol starts a new sequence; such gaps are found downstream by the silver completeness check (Phase 5).

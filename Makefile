@@ -70,6 +70,12 @@ schemas-register: ## Register Avro schemas in Schema Registry and set BACKWARD c
 schemas-check: ## Test local schemas for compatibility with the registry (exit 1 if not)
 	$(UV) python -m csl.common.schemas check
 
+.PHONY: schemas-compat
+schemas-compat: ## Compare local schemas with another git revision, as CI does: make schemas-compat BASE=main
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	git archive $(or $(BASE),main) schemas/avro | tar -x -C "$$tmp" && \
+	$(UV) python -m csl.common.schemas compat --baseline "$$tmp/schemas/avro"
+
 .PHONY: peek-trades
 peek-trades: ## Print the next 5 Avro records from md.trades.v1 (N=5, TOPIC=...)
 	$(UV) python scripts/peek.py $(or $(TOPIC),md.trades.v1) -n $(or $(N),5)

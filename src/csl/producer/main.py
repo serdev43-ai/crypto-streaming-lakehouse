@@ -16,6 +16,7 @@ import asyncio
 import contextlib
 import json
 import signal
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,7 +29,7 @@ from csl.common.config import Settings, get_settings
 from csl.common.logging import configure_logging, get_logger
 from csl.producer import metrics
 from csl.producer.backoff import Backoff
-from csl.producer.kafka_sink import KafkaSink, default_producer_id
+from csl.producer.kafka_sink import KafkaSink, SchemaNotRegisteredError, default_producer_id
 from csl.producer.router import GapLog, RecordSink, Router, Topics
 from csl.producer.sequencing import TradeSequencer
 from csl.producer.ws_client import (
@@ -225,7 +226,12 @@ async def amain(settings: Settings) -> None:
 def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level, json=settings.log_json)
-    asyncio.run(amain(settings))
+    try:
+        asyncio.run(amain(settings))
+    except SchemaNotRegisteredError as exc:
+        # Nothing was sent. One clear line instead of a traceback; ProducerDisconnected fires.
+        log.error("schema_not_registered", error=str(exc))
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -2,12 +2,14 @@
 
     python -m csl.batch.demos time-travel          (`make demo-time-travel`)
     python -m csl.batch.demos partition-evolution  (`make demo-partition-evolution`)
+    python -m csl.batch.demos schema-evolution --topic T   (part of `make drill-schema-break`)
 
 Written as SQL statements with a comment each, so the output reads as a transcript.
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 from typing import TYPE_CHECKING
 
@@ -113,21 +115,76 @@ def partition_evolution(spark: SparkSession, catalog: str) -> None:
     spark.sql(f"DROP TABLE {table} PURGE")
 
 
+def schema_evolution(spark: SparkSession, catalog: str, topic: str) -> None:
+    """The stream's own decoder reads a topic with two schema versions into a table that got the
+    new column with ALTER TABLE. `topic` belongs to the drill, no live table is touched."""
+    from confluent_kafka.schema_registry import SchemaRegistryClient  # noqa: PLC0415
+
+    from csl.streaming.avro import registered_schemas  # noqa: PLC0415
+    from csl.streaming.bronze import decode_kafka_frame  # noqa: PLC0415
+
+    settings = get_settings()
+    table = "demo.trades_schema_evolution"
+    copy_of_silver(spark, f"{catalog}.silver.trades", table)
+    files = f"SELECT count(*) AS data_files, sum(record_count) AS rows FROM {table}.files"
+    show(spark, "A table as it is today", files)
+    show(
+        spark,
+        "New optional column: only metadata changes, no file is rewritten",
+        f"ALTER TABLE {table} ADD COLUMN exchange STRING",
+    )
+    show(spark, "The same files", files)
+    registry = SchemaRegistryClient({"url": settings.schema_registry_url})
+    schemas = registered_schemas(registry, f"{topic}-value")
+    print(f"\n-- Schema ids of {topic}: {sorted(schemas)}")
+    kafka = (
+        spark.read.format("kafka")
+        .option("kafka.bootstrap.servers", settings.kafka_bootstrap)
+        .option("subscribe", topic)
+        .load()
+    )
+    columns = ["schema_id", "decode_ok", *spark.table(table).columns]
+    decode_kafka_frame(kafka, schemas, columns).createOrReplaceTempView("from_kafka")
+    show(
+        spark,
+        "Both versions decode with the newest schema; v1 has no exchange",
+        "SELECT schema_id, decode_ok, exchange, count(*) AS messages FROM from_kafka "
+        "GROUP BY ALL ORDER BY schema_id",
+    )
+    names = ", ".join(columns[2:])
+    show(
+        spark,
+        "Written to the evolved table",
+        f"INSERT INTO {table} ({names}) SELECT {names} FROM from_kafka",
+    )
+    show(
+        spark,
+        "Rows from before the change read as NULL",
+        f"SELECT exchange, count(*) AS rows FROM {table} GROUP BY exchange ORDER BY exchange",
+    )
+    spark.sql(f"DROP TABLE {table} PURGE")
+
+
 DEMOS = {"time-travel": time_travel, "partition-evolution": partition_evolution}
 
 
 def main(argv: list[str] | None = None) -> int:
     from csl.streaming.session import build_session  # noqa: PLC0415
 
-    args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1 or args[0] not in DEMOS:
-        print(f"usage: python -m csl.batch.demos {{{'|'.join(DEMOS)}}}", file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("demo", choices=[*DEMOS, "schema-evolution"])
+    parser.add_argument("--topic", help="schema-evolution: topic with two schema versions")
+    args = parser.parse_args(argv)
+    if (args.demo == "schema-evolution") != bool(args.topic):
+        parser.error("--topic belongs to schema-evolution")
     settings = get_settings()
     configure_logging(settings.log_level, json=settings.log_json)
     spark = build_session(settings, "csl-demo")
     try:
-        DEMOS[args[0]](spark, settings.iceberg_catalog)
+        if args.topic:
+            schema_evolution(spark, settings.iceberg_catalog, args.topic)
+        else:
+            DEMOS[args.demo](spark, settings.iceberg_catalog)
     finally:
         spark.stop()
     return 0

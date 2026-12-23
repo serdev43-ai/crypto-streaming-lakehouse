@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +64,44 @@ def test_sink_refuses_to_start_without_registered_schemas() -> None:
     registry = SchemaRegistryClient.new_client({"url": "mock://missing"})
     with pytest.raises(SchemaNotRegisteredError, match="make schemas-register"):
         KafkaSink(settings(), TOPICS, "p", producer=FakeKafkaProducer(), registry=registry)  # type: ignore[arg-type]
+
+
+def variant(name: str, change: Callable[[list[dict[str, Any]]], None]) -> str:
+    schema = json.loads(load(name).text)
+    change(schema["fields"])
+    return json.dumps(schema)
+
+
+def test_sink_refuses_a_schema_that_was_never_registered() -> None:
+    """A developer renamed a field and deployed the producer without registering the schema."""
+    registry = SchemaRegistryClient.new_client({"url": "mock://renamed"})
+    for topic, name in TOPICS.items():
+        text = variant(name, lambda fields: fields[0].update(name="other"))
+        registry.register_schema(f"{topic}-value", Schema(text, "AVRO"))
+    with pytest.raises(SchemaNotRegisteredError, match="not a registered version"):
+        KafkaSink(settings(), TOPICS, "p", producer=FakeKafkaProducer(), registry=registry)  # type: ignore[arg-type]
+
+
+def test_producer_keeps_its_own_version_after_a_newer_one_is_registered(
+    ws_lines: list[str],
+) -> None:
+    """Order of a schema change: register, restart Spark, deploy the producer. A producer restart
+    in between must not switch to an id that Spark cannot decode yet."""
+    registry = SchemaRegistryClient.new_client({"url": "mock://evolved"})
+    ids = {}
+    for topic, name in TOPICS.items():
+        ids[topic] = registry.register_schema(f"{topic}-value", Schema(load(name).text, "AVRO"))
+    extra = {"name": "exchange", "type": ["null", "string"], "default": None}
+    v2 = registry.register_schema(
+        "md.trades.v1-value", Schema(variant("trade", lambda f: f.append(extra)), "AVRO")
+    )
+    fake = FakeKafkaProducer()
+    sink = KafkaSink(settings(), TOPICS, "p", producer=fake, registry=registry)  # type: ignore[arg-type]
+    _, event = parse_frame(next(x for x in ws_lines if '"e":"trade"' in x))
+    assert isinstance(event, TradeEvent)
+    sink.send("md.trades.v1", event.symbol, trade_record(event, 1, "p"))
+    written = int.from_bytes(fake.produced[0][2][1:5], "big")
+    assert written == ids["md.trades.v1"] != v2
 
 
 def test_sink_serialises_with_registered_schema(ws_lines: list[str]) -> None:
@@ -130,3 +170,13 @@ def test_health_endpoint_and_metrics() -> None:
         assert httpx.get(f"{base}/nope").status_code == 404
     finally:
         server.shutdown()
+
+
+def test_failed_deliveries_are_counted() -> None:
+    """`make dlq-redrive` commits its offsets only when this stays at zero."""
+    registry = SchemaRegistryClient.new_client({"url": "mock://raw"})
+    fake = FakeKafkaProducer()
+    sink = KafkaSink(settings(), {}, "p", producer=fake, registry=registry)  # type: ignore[arg-type]
+    sink._delivered(None, FakeMessage())  # type: ignore[arg-type]
+    sink._delivered(Exception("boom"), FakeMessage())  # type: ignore[arg-type]
+    assert sink.failed == 1

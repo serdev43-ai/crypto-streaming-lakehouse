@@ -48,6 +48,34 @@ jobs:
       - run: uv sync --locked
       - run: uv run pre-commit run --all-files --show-diff-on-failure
 
+  schema-compat:
+    name: avro schemas stay backward compatible
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the base revision is needed for the comparison
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked
+      # Not a `services:` container: those cannot pass a command, which Redpanda needs.
+      - name: Start a throwaway Schema Registry
+        run: |
+          docker run -d --name registry -p 8081:8081 redpandadata/redpanda:v26.3.2 \
+            redpanda start --mode=dev-container --smp=1 --memory=512M --schema-registry-addr=0.0.0.0:8081
+          timeout 60 sh -c 'until curl -fsS localhost:8081/subjects; do sleep 1; done'
+      # Pull request: against the target branch. Push: against what the branch held before the
+      # push; a new branch has no such commit, then its parent is used.
+      - name: Compare with the base revision
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          git cat-file -e "$BASE^{commit}" 2>/dev/null || BASE=HEAD^
+          make schemas-compat BASE="$BASE"
+
   alerts:
     name: prometheus rules (promtool)
     runs-on: ubuntu-latest

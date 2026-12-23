@@ -13,7 +13,7 @@ import socket
 from typing import Any
 
 from confluent_kafka import KafkaError, Message, Producer
-from confluent_kafka.schema_registry import SchemaRegistryClient
+from confluent_kafka.schema_registry import Schema, SchemaRegistryClient
 from confluent_kafka.schema_registry.avro import AvroSerializer
 from confluent_kafka.schema_registry.error import SchemaRegistryError
 from confluent_kafka.serialization import MessageField, SerializationContext
@@ -24,6 +24,8 @@ from csl.common.schemas import load
 from csl.producer import metrics
 
 log = get_logger("csl.producer.kafka")
+
+HTTP_NOT_FOUND = 404
 
 
 class SchemaNotRegisteredError(RuntimeError):
@@ -59,23 +61,29 @@ class KafkaSink:
     ) -> None:
         self.registry = registry or SchemaRegistryClient({"url": settings.schema_registry_url})
         auto = settings.schema_auto_register
+        # The writer schema is the file this build ships with, not "latest": after ops register a
+        # new version, a restarted producer would otherwise write ids Spark does not know yet.
         self._serializers: dict[str, AvroSerializer] = {}
         for topic, schema_name in topic_schemas.items():
             if not auto:
-                self._require_registered(f"{topic}-value")
+                self._require_registered(f"{topic}-value", schema_name)
             self._serializers[topic] = AvroSerializer(
                 self.registry,
                 load(schema_name).text,
-                conf={"auto.register.schemas": auto, "use.latest.version": not auto},
+                conf={"auto.register.schemas": auto, "use.latest.version": False},
             )
+        self.failed = 0
         self.producer = producer or Producer(producer_config(settings, client_id))
 
-    def _require_registered(self, subject: str) -> None:
+    def _require_registered(self, subject: str, schema_name: str) -> None:
         try:
-            self.registry.get_latest_version(subject)
+            self.registry.lookup_schema(subject, Schema(load(schema_name).text, "AVRO"))
         except SchemaRegistryError as exc:
+            if exc.http_status_code != HTTP_NOT_FOUND:
+                raise
             raise SchemaNotRegisteredError(
-                f"subject {subject!r} is not registered; run `make schemas-register` first"
+                f"this build's {schema_name!r} schema is not a registered version of {subject!r}; "
+                "run `make schemas-check`, then `make schemas-register`"
             ) from exc
 
     def send(self, topic: str, key: str | None, value: dict[str, Any]) -> None:
@@ -84,8 +92,16 @@ class KafkaSink:
             topic,
             key=key.encode() if key is not None else None,
             value=payload,
-            on_delivery=self._on_delivery,
+            on_delivery=self._delivered,
         )
+
+    def send_raw(self, topic: str, value: bytes, partition: int) -> None:
+        """Bytes that are already in the wire format (DLQ redrive)."""
+        self.producer.produce(topic, value=value, partition=partition, on_delivery=self._delivered)
+
+    def _delivered(self, err: KafkaError | None, msg: Message) -> None:
+        self.failed += err is not None
+        self._on_delivery(err, msg)
 
     @staticmethod
     def _on_delivery(err: KafkaError | None, msg: Message) -> None:
