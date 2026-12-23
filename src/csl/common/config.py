@@ -37,7 +37,6 @@ class Settings(BaseSettings):
     topic_trades: str = "md.trades.v1"
     topic_quotes: str = "md.quotes.v1"
     topic_dlq: str = "md.dlq.v1"
-    topic_trades_backfill: str = "md.trades.backfill.v1"
     # Prod mode: schemas are registered by ops/CI (`make schemas-register`), never by the producer.
     schema_auto_register: bool = False
 

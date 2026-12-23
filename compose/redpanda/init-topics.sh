@@ -28,7 +28,6 @@ ensure_topic() {
 
 ensure_topic md.trades.v1 "$PARTS"
 ensure_topic md.quotes.v1 "$PARTS"
-ensure_topic md.trades.backfill.v1 "$PARTS"
 ensure_topic md.dlq.v1 1
 
 rpk topic list

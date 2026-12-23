@@ -57,7 +57,6 @@ def subjects(settings: Settings) -> dict[str, str]:
     """subject → schema name. The backfill topic carries the same TradeV1 records."""
     return {
         f"{settings.topic_trades}-value": "trade",
-        f"{settings.topic_trades_backfill}-value": "trade",
         f"{settings.topic_quotes}-value": "quote",
         f"{settings.topic_dlq}-value": "dlq_envelope",
     }

@@ -22,8 +22,9 @@ Option 2: `redpandadata/redpanda:v26.3.2` with `--mode dev-container --smp 1 --m
 |---|---|---|---|
 | `md.trades.v1` | 6 | symbol | per-symbol order for gap detection and OHLC; 6 partitions let Spark read with up to 6 tasks while 15 symbols still spread out |
 | `md.quotes.v1` | 6 | symbol | same |
-| `md.trades.backfill.v1` | 6 | symbol | historical dumps, kept apart from live data (Phase 5) |
 | `md.dlq.v1` | 1 | stream | low volume, order of failures is useful when triaging |
+
+The brief's `md.trades.backfill.v1` was dropped: dumps do not go through Kafka (ADR 0010).
 
 Retention 7 days, but capped at 256 MiB per partition with 32 MiB segments: the laptop has about 14 GB of free disk, and a byte cap fails safe (oldest data goes first) instead of filling the disk. Both values are env-configurable (`TOPIC_RETENTION_MS`, `TOPIC_RETENTION_BYTES`).
 

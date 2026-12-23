@@ -48,7 +48,6 @@ def settings(**overrides: Any) -> Settings:
 def test_subjects_follow_topic_name_strategy() -> None:
     subs = subjects(settings())
     assert subs["md.trades.v1-value"] == "trade"
-    assert subs["md.trades.backfill.v1-value"] == "trade"
     assert subs["md.dlq.v1-value"] == "dlq_envelope"
     assert '"name":"TradeV1"' in load("trade").text
 
