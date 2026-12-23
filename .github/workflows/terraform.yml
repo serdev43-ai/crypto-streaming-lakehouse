@@ -1,0 +1,44 @@
+# The AWS mirror is checked without an account: no credentials are configured here on purpose.
+name: terraform
+on:
+  push:
+    branches: [main]
+    paths: ["infra/terraform/**", "sql/iceberg_ddl/**", ".github/workflows/terraform.yml"]
+  pull_request:
+    paths: ["infra/terraform/**", "sql/iceberg_ddl/**", ".github/workflows/terraform.yml"]
+
+permissions:
+  contents: read
+
+env:
+  CHECKPOINT_DISABLE: "1"
+
+jobs:
+  terraform:
+    name: fmt, validate, test, lint, plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: v0.66.0
+      - name: Format, validate and test with a mocked provider
+        run: make tf-check
+      - name: tflint with the AWS rules
+        working-directory: infra/terraform
+        run: |
+          tflint --init
+          tflint --recursive --config "$PWD/.tflint.hcl"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Plan without an account
+        run: make tf-plan | tee plan.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: terraform-plan
+          path: plan.txt
