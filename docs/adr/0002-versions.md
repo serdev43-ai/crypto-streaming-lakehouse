@@ -72,6 +72,11 @@ The brief assumed 10–12 GB for Docker. With 7.65 GiB the `lite` profile target
 | grafana/grafana | 13.4.1-slim | yes (multi-arch) | Docker Hub, 2026-12-22 | dashboards (ADR 0013) |
 | Grafana plugin `prometheus` | 13.3.2 | yes | Grafana catalog, 2026-12-22 | data source, not bundled in the slim image |
 | Grafana plugin `grafana-clickhouse-datasource` | 4.26.0 | yes | Grafana catalog, 2026-12-22 | data source |
+| public.ecr.aws/amazonlinux/amazonlinux | 2023-minimal | yes (multi-arch) | ECR Public, 2026-12-23 | base of the AWS Emulator image (test only) |
+| AWS Emulator | 1.0.1367-1 | yes (aarch64 RPM) | downloads.aws.com, 2026-12-23 | `make tf-emulator` (ADR 0014); sha256 pinned in `scripts/tf_emulator.sh` |
+| Terraform | 1.17.3 | yes | releases.hashicorp.com, 2026-12-23 | AWS mirror |
+| Provider hashicorp/aws | 6.75.0 | yes | registry.terraform.io, 2026-12-23 | pinned in `.terraform.lock.hcl` |
+| ghcr.io/terraform-linters/tflint | v0.66.0 | yes (multi-arch) | GitHub, 2026-12-23 | Terraform linter; AWS rules 0.50.0 in CI |
 
 ## Spark ↔ Iceberg matrix (Phase 3)
 

@@ -4,6 +4,17 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Phase 7 — failure drills, runbooks, AWS mirror (2026-12-23)
+- Six failure drills (`make drills`). Each writes a transcript with the alert times and proves by SQL that nothing was lost or doubled (`make drill-proof`).
+- `make dlq-redrive`: sends records from the dead-letter topic back; a dry run by default, never twice.
+- The producer writes with its own schema version and refuses to start when that is not registered. CI compares the schemas with the previous revision (`make schemas-compat`).
+- Runbooks for every alert (`docs/runbooks/`); unit tests check the links and the `make` targets in them.
+- Terraform module for AWS: S3, 14 Glue Iceberg tables generated from the same SQL, MSK Serverless, EMR Serverless, Athena, IAM. Never applied to real AWS. Checked by a plan without credentials, 7 tests with a mocked provider, and apply and destroy of 73 resources on AWS Emulator (ADR 0014).
+- Fixed: `make test-spark` collected unit tests that need files outside the Spark image; it now runs `tests/spark` only.
+- Fixed: Glue column types had to be JSON (found by `terraform test`); buckets are never empty because Glue writes table metadata into them (found by the emulator).
+- Incident: another project's tests used up the memory of the Docker VM and the driver was restarted several times; nothing lost in the ranges checked (`docs/evidence/incident_vm_memory_2026-12-23.md`).
+- Known gaps: the CI workflows have not run on GitHub yet; tflint's AWS rules run only there; a real `terraform apply` needs an AWS account.
+
 ### Phase 6 — observability (2026-12-22)
 - Prometheus 3.13.7 LTS with nine targets, 14 alerts and unit tests for them (`make test-alerts`, also in CI). Alerts are shown, not sent (ADR 0013).
 - Grafana 13.4.1 on port 3001: Market Live (ClickHouse) and Pipeline Health (Prometheus), provisioned from the repo. `make verify-dashboards` runs the query of every panel.

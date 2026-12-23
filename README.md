@@ -17,7 +17,7 @@ A real-time market-data lakehouse: live Binance spot trades and best bid/ask quo
 | 4 | Gold OHLCV/spread/anomalies, ClickHouse serving layer | done |
 | 5 | Replay, historical backfill, maintenance, DQ, scheduling | done |
 | 6 | Prometheus + Grafana dashboards, alerts | done |
-| 7 | Failure drills, runbooks, Terraform AWS path | next |
+| 7 | Failure drills, runbooks, Terraform AWS path | final checks |
 | 8 | (optional) kind + Helm | — |
 | 9 | Final docs, demo GIF, v1.0.0 | — |
 
@@ -148,6 +148,35 @@ Offline (Binance unreachable): set `PRODUCER_SOURCE=replay` in `.env` to feed th
 
 Fourteen alerts with unit tests (`make test-alerts`), shown on the dashboard and in Prometheus; nothing is sent. Drill on 2026-12-22: the producer was stopped, `ProducerDisconnected` fired after 73 s and cleared 18 s after the restart ([raw output](docs/evidence/phase6_observability_2026-12-22.txt)). Every metric is described in [docs/metrics.md](docs/metrics.md); the choices are in [ADR 0013](docs/adr/0013-observability.md).
 
+Every alert links to a [runbook](docs/runbooks/README.md).
+
+## Breaking it on purpose
+
+`make drills` lists six failure drills. Each one breaks something, notes when alerts fire, and then checks the minutes around it with SQL: no hole or repeat in the Kafka offsets of bronze, every trade in silver once, gold and ClickHouse equal to silver.
+
+| Drill (2026-12-23) | What happened | Trades checked | Lost / doubled |
+|---|---|---|---|
+| [Spark killed in the middle of a batch](docs/evidence/drill_kill_spark_2026-12-23.md), down 150 s | `StreamingQueryDown` after 65 s, resumed from the checkpoints | 45 444 | 0 / 0 |
+| [Kafka broker restarted](docs/evidence/drill_broker_restart_2026-12-23.md) | healthy again within seconds, neither producer nor Spark stopped | 23 539 | 0 / 0 |
+| [Object storage down for 60 s](docs/evidence/drill_store_down_2026-12-23.md) | the Spark driver stopped, Docker restarted it, no manual step | 33 411 | 0 / 0 |
+| [Producer without network for 30 s](docs/evidence/drill_ws_chaos_2026-12-23.md) | reconnected by itself; 1 059 trades never arrived and need the daily dump, the quotes are lost | 25 685 | 0 / 0 of what arrived |
+| [Undecodable messages in the live topic](docs/evidence/drill_poison_pill_2026-12-23.md) | set aside in the dead-letter topic, `DLQRateHigh` after 40 s, the stream kept running | 28 537 | 0 / 0 |
+| [Schema changes](docs/evidence/drill_schema_break_2026-12-23.md) | three breaking ones rejected with 409, an optional field read together with old records | own topic | - |
+
+The memory of the Docker VM ran out for real on the same day: [several unplanned restarts, nothing lost in the ranges checked](docs/evidence/incident_vm_memory_2026-12-23.md).
+
+## AWS mirror
+
+`infra/terraform` describes the same system in AWS: S3, Glue tables, MSK Serverless, EMR Serverless, Athena, IAM roles. **It was never applied to real AWS**, which needs an account with a payment card. What was checked, all without an account:
+
+| Command | Result |
+|---|---|
+| `make tf-check` | 7 tests against a mocked provider pass |
+| `make tf-plan` | 73 resources to add ([plan](docs/evidence/terraform_plan.txt)) |
+| `make tf-emulator` | on AWS Emulator: 73 created, second plan empty, 73 destroyed ([log](docs/evidence/terraform_emulator_2026-12-23.txt)) |
+
+[What replaces what](docs/aws_mapping.md) and what would change in the code; costs and choices in [ADR 0014](docs/adr/0014-aws-mirror.md).
+
 ## Measured latency
 
 Five minutes of live traffic, 21 168 trades, 2026-12-22 ([raw output](docs/evidence/latency_2026-12-22.txt), `make e2e-latency`). Measured from the exchange's trade time.
@@ -186,6 +215,8 @@ The Docker VM on the development laptop has 7.65 GiB (measured with `docker info
 
 With other projects' containers running (1.2–1.5 GiB), the VM has about 2.1 GiB available when idle and 0.55 GiB during a job. `make test-spark` next to the stream leaves less than 0.2 GiB and slows everything down: run it between scheduled jobs.
 
+Phase 7 adds no services. The proof of a drill is a batch job; `make tf-emulator` runs a container limited to 1 GiB (724 MiB measured) and should not run next to a drill.
+
 Raw output: [Phase 2](docs/evidence/docker_stats_phase2_2026-12-18.txt), [Phase 3](docs/evidence/docker_stats_phase3_2026-12-20.txt), [Phase 4](docs/evidence/phase4_live_2026-12-22.txt), [Phase 5](docs/evidence/phase5_batch_2026-12-22.txt), [Phase 6](docs/evidence/phase6_observability_2026-12-22.txt) (the values above, 19:56:47 UTC). The limits add up to more than the VM has; jobs run one at a time, so the measured sum is what counts. `make sql`, `make lakehouse-trim`, `make reaggregate` and `make verify-*` each start a second Spark driver (768m heap, about 1 GiB resident) next to the streaming one.
 
 The Docker VM is shared with other projects' containers, which have no memory limits. On 2026-12-19 a global OOM in the VM killed the Spark JVM during the backlog catch-up while a `make sql` driver was running. The container restarted and resumed from its checkpoints with no duplicates. The same happened on 2026-12-21 with ClickHouse added. The stack fits in this VM only while other projects' heavy containers are stopped.
@@ -197,9 +228,10 @@ The Docker VM is shared with other projects' containers, which have no memory li
 | `src/csl/` | Python package: `common`, `producer`, `streaming`, `batch`, `quality`, `serving` |
 | `sql/` | Iceberg DDL and ClickHouse DDL |
 | `orchestration/` | batch schedule (supercronic) and its job runner |
-| `scripts/` | tools: `record_ws_sample.py`, `ch_replay.sh` |
+| `scripts/` | tools: `record_ws_sample.py`, `ch_replay.sh`, `drills.py`, `glue_tables.py`, `tf_emulator.sh` |
 | `tests/` | `unit`, `integration`, `fixtures` (real recorded Binance data) |
-| `docs/` | [project brief](docs/PROJECT_BRIEF.md), [data sources](docs/data_sources.md), [ADRs](docs/adr/) |
+| `infra/terraform/` | AWS mirror: module, plan-only and emulator environments (never applied to real AWS) |
+| `docs/` | [project brief](docs/PROJECT_BRIEF.md), [data sources](docs/data_sources.md), [ADRs](docs/adr/), [runbooks](docs/runbooks/README.md), [AWS mapping](docs/aws_mapping.md) |
 
 ## License
 

@@ -19,7 +19,8 @@ docker system df
 ```bash
 make down
 ```
-2. Look for what grew. It is often outside this project (build output, simulators). Do not delete what you do not know.
+2. Check the swap first: `sysctl vm.swapusage`. When the laptop runs out of memory, macOS writes swap files to the same disk. On 2026-12-23 they took 10 GB while a game editor and a local language model ran next to the stack; stopping the stack gave 10 GB of disk back within a minute.
+   Then look for what else grew. It is often outside this project (build output, simulators). Do not delete what you do not know.
 3. Our part: `make lakehouse-trim` for old days. Build cache and images are shared with other projects, so no `docker system prune`.
 4. `make up-batch`. The driver repairs checkpoint files that ended with 0 bytes (`torn_batch_*` in the log).
 

@@ -14,6 +14,8 @@ Not a planned drill. A test run of another project (a Spark JVM of 1.7 GiB in a 
 | 08:12:11 | A third restart of `spark-streaming` (`docker inspect`: `restarts=3`), again while the other project's tests ran |
 | 08:12:21 | All six queries running again |
 | 09:40:17 | Restarted once more, under 0.1 GiB free, while the poison-pill drill waited for memory. Its proof passed after that |
+| 10:17–10:23 | Restarted three more times, storage once, 79 MiB free at the lowest; swap of the laptop grew to 10 GB and its disk fell to 2.8 GB |
+| 10:24:29 | Stopped our whole stack cleanly: 13 GB of disk free again |
 
 `docker_vm_memory_available_bytes`: lowest value in ten minutes 105 MiB. `docker inspect` says `oom=false` for both containers. The likely reason is the kernel's OOM killer choosing the largest process of the whole VM: the driver log ends with `ConnectionRefusedError`, which is what Python sees when its JVM is gone. The kernel log was not read, so this is not proven.
 
@@ -45,7 +47,7 @@ OK   ClickHouse md.trades FINAL = silver: 103 symbol-minutes, 27,806 trades
 6/6 checks passed
 ```
 
-The restart at 09:40 has no proof of its own.
+The restarts at 09:40 and from 10:17 on have no proof of their own.
 
 The first check selects by Kafka time, the others by trade time, so their totals differ at the edges.
 
