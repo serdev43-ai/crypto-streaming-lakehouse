@@ -79,6 +79,9 @@ def build_checks(settings: Settings, now: datetime) -> list[DqCheck]:
     current = ts(now)
     n_symbols = len(settings.symbols)
     age = f"(unix_micros({current}) - unix_micros(max(trade_time))) / 1e6"
+    nothing_before_hi = (
+        f"(SELECT count(*) FROM (SELECT 1 FROM {trades} WHERE trade_time < {hi} LIMIT 1)) = 0"
+    )
     return [
         DqCheck(
             "freshness_market_s",
@@ -119,11 +122,15 @@ def build_checks(settings: Settings, now: datetime) -> list[DqCheck]:
         ),
         # Trade ids are contiguous per symbol. Counting from the last id before the hour, not from
         # the first id inside it, also catches an outage at the start of the hour.
+        # An hour without any trade fails ("no rows"), except on a stack younger than that hour:
+        # its first run would raise a false alert on every new installation.
         DqCheck(
             "trade_id_gap_ratio",
             "silver.trades",
-            "SELECT CAST(1 - sum(n) / sum(expected) AS DOUBLE) AS observed, "
-            "concat(sum(expected - n), ' of ', sum(expected), ' ids missing') AS detail "
+            "SELECT CAST(coalesce(1 - sum(n) / sum(expected), "
+            f"IF({nothing_before_hi}, 0, NULL)) AS DOUBLE) AS observed, "
+            "coalesce(concat(sum(expected - n), ' of ', sum(expected), ' ids missing'), "
+            "'the stack has not run for a full hour yet') AS detail "
             f"FROM (SELECT count_if(trade_time >= {lo}) AS n, max(trade_id) - "
             f"coalesce(max(trade_id) FILTER (WHERE trade_time < {lo}), min(trade_id) - 1) "
             f"AS expected FROM {trades} WHERE trade_time >= {day_lo} AND trade_time < {hi} "

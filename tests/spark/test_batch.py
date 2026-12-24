@@ -222,6 +222,18 @@ def test_dq_sees_an_outage_at_the_start_of_the_hour(
     assert result.detail == "10 of 20 ids missing"
 
 
+@pytest.mark.parametrize(("offset_s", "ok"), [(3900, True), (-60, False)])
+def test_dq_hour_without_trades_fails_unless_the_stack_is_younger(
+    tables: SparkSession, settings: Settings, offset_s: int, ok: bool
+) -> None:
+    """First trade at 13:05 (a fresh clone, was a false alert) or a silent hour after 11:59."""
+    now = datetime(2026, 12, 18, 13, 6, tzinfo=UTC)
+    write_trades(tables, [("BTCUSDT", 1, "100", "1", at(offset_s), False)])
+    checks = [c for c in dq.build_checks(settings, now) if c.name == "trade_id_gap_ratio"]
+    (result,) = dq.run_checks(tables, checks)
+    assert result.ok is ok
+
+
 def test_every_dq_statement_runs_on_empty_tables(tables: SparkSession, settings: Settings) -> None:
     results = dq.run_checks(tables, dq.build_checks(settings, datetime.now(UTC)))
     assert [r.check.name for r in results if r.error] == []
