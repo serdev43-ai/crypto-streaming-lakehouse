@@ -4,10 +4,17 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
-### Phase 9 — final documentation (2026-12-23)
+## [1.0.0] - 2026-12-24
+
+### Phase 9 — final documentation (2026-12-23 to 24)
 - New documents: data model, cost estimate for AWS, what changes at 100 times the load, interview notes, indexes of decisions and evidence. The README was rewritten around guarantees, failures and limitations.
 - CI: the producer against a real broker and registry, and a check of the links in the documentation (`make check-links`).
 - Removed: the topic `md.trades.backfill.v1`. Nothing ever wrote to it; dumps go into bronze directly (ADR 0010).
+- `make record-demo`: the screenshots and the GIF of the README, recorded from the running dashboards.
+- The Quickstart was run from a fresh clone with empty volumes and no build cache.
+- Fixed: `make verify-serving` on a stack that has just started failed without saying that there was nothing to compare yet (found by the fresh clone).
+- Fixed: the check for missing trade ids raised a false alert during the first hour of a new installation (also found by the fresh clone).
+- Fixed: `host-metrics` ignored SIGTERM, so every stop took the full timeout.
 - Phase 8 (Kubernetes) was optional and is left out: the laptop has no memory for it.
 
 ### Phase 7 — failure drills, runbooks, AWS mirror (2026-12-23)

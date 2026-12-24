@@ -10,6 +10,7 @@ Output of real runs. Shortened or annotated where a file says so. All times are 
 | 2026-12-24 | [reconciliation_2026-12-23](reconciliation_2026-12-23.md) | A day with three long outages, after the backfill | 21 600 of 21 600 |
 | 2026-12-24 | [verify_serving](verify_serving_2026-12-24.txt) | ClickHouse against Iceberg, four gold tables, 24 hours | 7 of 7 |
 | 2026-12-23 | [reconciliation_2026-12-22](reconciliation_2026-12-22.md) | The next day, after the backfill | 21 600 of 21 600 |
+| 2026-12-24 | [fresh_clone](fresh_clone_2026-12-24.txt) | The Quickstart from a fresh clone with empty volumes and no build cache | Healthy after 93 s; two small faults found and fixed |
 | 2026-12-22 | [replay_2026-12-22](replay_2026-12-22.txt) | The same ten minutes read from Kafka again, twice | Checksums of silver and gold unchanged |
 | 2026-12-22 | [backfill_2026-12-21](backfill_2026-12-21.txt) | Daily files loaded, then loaded again | Second run skipped by the manifest |
 

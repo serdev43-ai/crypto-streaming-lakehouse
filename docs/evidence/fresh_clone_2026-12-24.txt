@@ -1,0 +1,85 @@
+Quickstart of the README from a fresh clone, 2026-12-24 10:23 UTC, Apple Silicon, Docker VM 7.65 GiB
+
+    git clone <repo> && cd <repo> && cp .env.example .env && make install && make demo
+
+Only difference: COMPOSE="docker compose ... -p cslfresh", so that volumes and network are new.
+No Docker build cache: Debian and Python packages, the jars and both images were downloaded and built.
+Already on the machine: the base images (Python, Redpanda, ClickHouse, Grafana, ...) and uv's package
+cache. A computer without them needs longer, depending on its connection.
+
+Output, shortened: image build and repeated lines left out. First column: seconds since the start.
+
+     0s ### +0 s  git clone
+     0s commit e9b5536
+     0s ### +0 s  cp .env.example .env
+     0s ### +0 s  make install
+     1s uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
+     2s pre-commit installed at .git/hooks/pre-commit
+     2s pre-commit installed at .git/hooks/commit-msg
+     2s ### +1 s  make demo
+    19s #46 naming to docker.io/library/csl-producer:dev done
+    58s #58 naming to docker.io/library/csl-spark:dev done
+    66s  Container cslfresh-catalog-db-1  Healthy
+    68s  Container cslfresh-garage-1  Healthy
+    70s  Container cslfresh-redpanda-1  Healthy
+    72s  Container cslfresh-lakekeeper-1  Healthy
+    73s  Container cslfresh-prometheus-1  Healthy
+    76s  Container cslfresh-clickhouse-1  Healthy
+    77s  Container cslfresh-redpanda-console-1  Healthy
+    77s  Container cslfresh-host-metrics-1  Healthy
+    77s  Container cslfresh-producer-1  Healthy
+    77s  Container cslfresh-pushgateway-1  Healthy
+    82s  Container cslfresh-spark-streaming-1  Healthy
+    92s  Container cslfresh-grafana-1  Healthy
+    93s Open:
+    93s   Grafana (dashboards)          http://localhost:3001
+    93s   Prometheus (targets, alerts)  http://localhost:9090/alerts
+    93s   Redpanda Console (topics)     http://localhost:8090
+    93s   Spark UI                      http://localhost:4040
+    93s
+    93s Counting live traffic for 120 s ...
+   213s
+   213s stage                       trades    quotes
+   213s producer -> Kafka           13,482    62,034
+   213s bronze (Iceberg)            12,728    60,501
+   213s silver (Iceberg)            10,584    54,885
+   213s gold, windows written          147        90
+   213s ClickHouse                  13,874    61,645
+   213s
+   213s OK: every stage received trades and quotes
+   213s ### +213 s  make demo exit=0
+
+The stack is healthy after 93 s. The other 120 s are the count.
+
+$ make sql q="SELECT count(*) AS trades, count(DISTINCT symbol) AS symbols FROM silver.trades"   (10:26 UTC)
+|10750 |15     |
+
+$ make verify-gold verify-serving   (10:37 UTC)
+verify-gold
+OK   unique gold.ohlcv_1m: 0 duplicate keys (24 h)
+OK   unique gold.ohlcv_5m: 0 duplicate keys (24 h)
+OK   unique gold.spread_1m: 0 duplicate keys (24 h)
+OK   unique gold.anomalies_1m: 0 duplicate keys (24 h)
+OK   symbols in gold.ohlcv_1m (1 h): 15 present
+OK   gold.ohlcv_1m = recount from silver: 5 random final candles
+6/6 checks passed
+verify-serving
+OK   md.kafka_errors empty: 0 rows
+OK   symbols in md.trades (1 h): 15 present
+OK   md.ohlcv_1m FINAL = gold.ohlcv_1m: 113 gold windows, 113 served
+OK   md.ohlcv_5m FINAL = gold.ohlcv_5m: 30 gold windows, 30 served
+OK   md.spread_1m FINAL = gold.spread_1m: 120 gold windows, 120 served
+OK   md.anomalies_1m FINAL = gold.anomalies_1m: 113 gold windows, 113 served
+OK   trades per minute: ClickHouse (Kafka) = gold (Spark): 113 minute-symbol pairs
+7/7 checks passed
+
+Found by this test and fixed
+1. `make verify-serving` two minutes after the start said FAIL without a reason: no candle was old
+   enough to compare. It says so now, and the README names the 12 minutes.
+2. `make up-batch`: the check for missing trade ids looked at the last full hour, before the stack
+   existed, and raised DQCheckFailed. After the fix (commit b029d49, batch image rebuilt, 10:38 UTC):
+   PASS   trade_id_gap_ratio                         0      0.001  the stack has not run for a full hour yet
+   10/10 checks passed
+
+An earlier attempt at 09:57 UTC also became healthy, but was stopped by hand during the count: the
+laptop's disk was full.
