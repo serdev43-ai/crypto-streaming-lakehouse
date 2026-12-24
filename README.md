@@ -6,7 +6,9 @@
 
 **Live Binance trades and quotes for 15 pairs, from WebSocket to Iceberg and ClickHouse, built so that a crash, a reconnect or a replay never loses or doubles a trade that reached Kafka.** Runs on a laptop in Docker for $0.
 
-<!-- demo.gif goes here -->
+![Market Live and Pipeline Health dashboards](docs/images/demo.gif)
+
+*Live data, recorded with `make record-demo`, five times faster than real time. The one alert is a real one: the laptop was short of disk space.*
 
 - **Two paths that check each other.** Spark writes candles to Iceberg and ClickHouse; ClickHouse also reads Kafka itself. `make verify-serving` compares them.
 - **Exact against the exchange.** After the daily backfill all 21 600 one-minute candles of a day equal Binance's official ones ([21 Dec](docs/evidence/reconciliation_2026-12-21.md), [22 Dec](docs/evidence/reconciliation_2026-12-22.md), [23 Dec](docs/evidence/reconciliation_2026-12-23.md)).
@@ -79,6 +81,8 @@ cp .env.example .env
 make install
 make demo          # builds, starts everything, prints the URLs, counts two minutes of traffic per layer
 ```
+
+On a fresh clone everything was healthy after 93 seconds, with the base images already downloaded ([output](docs/evidence/fresh_clone_2026-12-24.txt)).
 
 | URL | What |
 |---|---|
