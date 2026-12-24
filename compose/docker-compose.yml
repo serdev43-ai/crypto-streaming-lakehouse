@@ -356,6 +356,7 @@ services:
     image: csl-producer:dev
     profiles: [lite, full]
     command: ["python", "-m", "csl.common.host_metrics", "--path", "/host/disk", "--port", "8002"]
+    init: true   # as PID 1 Python ignores SIGTERM, and every stop would take the full timeout
     volumes:
       - ./compose/prometheus:/host/disk:ro   # any host directory will do
     mem_limit: 64m
