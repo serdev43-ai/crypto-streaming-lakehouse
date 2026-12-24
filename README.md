@@ -257,7 +257,6 @@ All decisions: [docs/adr](docs/adr/README.md).
 - **Anomaly rules are simple** (z-score, volume, spread) and noisy while history is short. They are flags, not signals to trade on.
 - **Alerts are not sent anywhere**, only shown.
 - **Never run in AWS.** Prices and Terraform are checked as far as that is possible without an account.
-- **CI has not run on GitHub yet**; its commands were run on the laptop.
 - **The optional Kubernetes deployment was left out**: the laptop has no memory for it.
 
 ## Repo map
