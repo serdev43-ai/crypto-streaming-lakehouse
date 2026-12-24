@@ -268,6 +268,10 @@ stats: ## One-shot memory/CPU per container (for the README RAM table)
 demo: up ## Start everything, print the URLs, count two minutes of traffic per layer
 	$(UV) python scripts/demo.py
 
+.PHONY: record-demo
+record-demo: ## Record docs/images: two screenshots and the GIF (needs Chrome and ffmpeg)
+	uv run --with playwright==1.60.0 python scripts/record_demo.py $(ARGS)
+
 .PHONY: verify-dashboards
 verify-dashboards: ## Run the query of every Grafana panel (exit 1 on an error or an empty panel)
 	$(UV) python scripts/verify_dashboards.py
