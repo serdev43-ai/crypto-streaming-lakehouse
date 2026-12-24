@@ -39,6 +39,8 @@ SERVED = {
 }
 # Closed windows only, and old enough for the gold sink to have delivered them.
 SETTLE = timedelta(minutes=5)
+# Comparing nothing proves nothing, so it stays a failure, but a new user must see why.
+TOO_EARLY = "; nothing to compare yet, a fresh stack needs about 12 minutes"
 
 # `make drill-poison-pill` puts this text into every bad message it sends.
 DRILL_MARK = "csl-drill"
@@ -85,6 +87,8 @@ def compare(
     detail = f"{len(gold)} gold windows, {len(served)} served" + (
         f"; {len(problems)} differences, first: {problems[:3]}" if problems else ""
     )
+    if not gold and not served:
+        detail += TOO_EARLY
     return Check(f"md.{table} FINAL = gold.{table}", bool(gold) and not problems, detail), gold
 
 
@@ -141,7 +145,8 @@ def checks(
             bool(counted) and not problems,
             f"{len(counted)} minute-symbol pairs"
             + (f", {sum(dump.values()):,} dump trades left out" if dump else "")
-            + (f"; {len(problems)} differences, first: {problems[:3]}" if problems else ""),
+            + (f"; {len(problems)} differences, first: {problems[:3]}" if problems else "")
+            + ("" if counted else TOO_EARLY),
         )
     )
     return out

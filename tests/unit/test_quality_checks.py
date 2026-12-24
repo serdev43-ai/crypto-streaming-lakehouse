@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from unittest.mock import MagicMock
 
 from csl.quality.checks import Check, diff_rows, missing_symbols, report
 from csl.quality.latency import fmt_ms
-from csl.quality.verify_serving import bounds, without_dump
+from csl.quality.verify_serving import TOO_EARLY, bounds, compare, without_dump
 
 
 def test_report_fails_when_any_check_fails() -> None:
@@ -50,3 +51,13 @@ def test_dump_trades_are_taken_off_before_comparing_with_clickhouse() -> None:
         ("BTCUSDT", 0): {"trade_count": 5},
         ("BTCUSDT", 60): {"trade_count": 5},
     }
+
+
+def test_comparing_nothing_fails_and_says_why() -> None:
+    """Found on a fresh clone: `make verify-serving` two minutes after the first start."""
+    client, spark = MagicMock(), MagicMock()
+    client.query.return_value.named_results.return_value = []
+    spark.sql.return_value.collect.return_value = []
+    check, _ = compare(spark, client, "lake", "ohlcv_1m", 0, 3600)
+    assert not check.ok
+    assert check.detail.endswith(TOO_EARLY)

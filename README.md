@@ -100,7 +100,7 @@ make demo          # builds, starts everything, prints the URLs, counts two minu
 ```bash
 make sql q="SELECT count(*) FROM silver.trades"            # Spark SQL on Iceberg
 make ch q="SELECT * FROM md.ohlcv_1m_live LIMIT 5"         # ClickHouse
-make verify-gold verify-serving                            # are the layers equal?
+make verify-gold verify-serving                            # are the layers equal? (12 minutes after the start)
 make replay FROM=2026-12-22T09:05 TO=2026-12-22T09:15      # Kafka again, checksums before and after
 make backfill SYMBOLS=btcusdt START=2026-12-21 END=2026-12-21   # Binance daily files
 make reconcile DATE=2026-12-21                             # against the official candles
