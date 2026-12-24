@@ -6,6 +6,7 @@ on:
     paths: ["infra/terraform/**", "sql/iceberg_ddl/**", ".github/workflows/terraform.yml"]
   pull_request:
     paths: ["infra/terraform/**", "sql/iceberg_ddl/**", ".github/workflows/terraform.yml"]
+  workflow_dispatch:   # the path filter did not match on the very first push
 
 permissions:
   contents: read

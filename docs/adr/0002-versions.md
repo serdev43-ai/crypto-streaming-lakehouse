@@ -44,7 +44,7 @@ The brief assumed 10–12 GB for Docker. With 7.65 GiB the `lite` profile target
 | pre-commit/pre-commit-hooks | v6.0.0 |
 | commitizen-tools/commitizen (commit-msg hook) | v4.20.1 |
 | actions/checkout | v7 (latest release v7.0.1) |
-| astral-sh/setup-uv | v10 (latest release v10.4.2) |
+| astral-sh/setup-uv | v10.4.2 (only full versions are published, there is no `v10` tag) |
 
 ## Python (Phase 2)
 

@@ -4,6 +4,8 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+- Fixed: CI referred to a tag of `astral-sh/setup-uv` that does not exist (found by the first run on GitHub).
+
 ## [1.0.0] - 2026-12-24
 
 ### Phase 9 — final documentation (2026-12-23 to 24)
