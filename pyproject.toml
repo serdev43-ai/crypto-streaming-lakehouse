@@ -1,6 +1,6 @@
 [project]
 name = "csl"
-version = "0.1.0"
+version = "1.0.0"
 description = "Crypto Streaming Lakehouse: Binance trades and quotes → Redpanda → Spark → Iceberg + ClickHouse"
 readme = "README.md"
 license = "MIT"

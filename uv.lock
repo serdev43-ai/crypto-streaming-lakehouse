@@ -337,7 +337,7 @@ wheels = [
 
 [[package]]
 name = "csl"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "confluent-kafka", extra = ["avro", "schemaregistry"], marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
