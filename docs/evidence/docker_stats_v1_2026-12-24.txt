@@ -1,0 +1,20 @@
+docker stats --no-stream, csl containers only, measured 2026-12-24 07:21:26 UTC
+Stream running since 2026-12-23 21:46 UTC (the laptop slept in between); scheduled jobs idle.
+The 7.65 GiB Docker VM also runs two other projects (about 1.8 GiB), left out here.
+
+NAME                                               MEM USAGE / LIMIT     MEM %     CPU %
+csl-batch-1                                        25.4MiB / 1.75GiB     1.42%     0.00%
+csl-catalog-db-1                                   107.9MiB / 512MiB     21.08%    2.81%
+csl-clickhouse-1                                   318.1MiB / 1GiB       31.07%    13.17%
+csl-garage-1                                       38.79MiB / 128MiB     30.31%    0.03%
+csl-grafana-1                                      274.2MiB / 384MiB     71.42%    2.86%
+csl-host-metrics-1                                 7.383MiB / 64MiB      11.54%    0.02%
+csl-lakekeeper-1                                   96.5MiB / 512MiB      18.85%    6.48%
+csl-producer-1                                     56.4MiB / 256MiB      22.03%    18.43%
+csl-prometheus-1                                   91.08MiB / 384MiB     23.72%    2.42%
+csl-pushgateway-1                                  26.09MiB / 64MiB      40.76%    0.00%
+csl-redpanda-1                                     592.9MiB / 1.5GiB     38.60%    4.24%
+csl-redpanda-console-1                             43.65MiB / 256MiB     17.05%    0.00%
+csl-spark-streaming-1                              2.289GiB / 2.5GiB     91.57%    4.91%
+
+VM: MemTotal: 8024876 kB MemAvailable: 1592976 kB

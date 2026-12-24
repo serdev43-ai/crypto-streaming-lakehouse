@@ -21,12 +21,12 @@ One page to read before talking about this project. Numbers are copied from [evi
 |---|---|---|
 | Throughput in a two-minute demo | 11 226 trades and 56 262 quotes, about 560 events/s | [phase 6](evidence/phase6_observability_2026-12-22.txt) |
 | Trades on 2026-12-22 | 10 876 765, all equal to Binance's count | [reconciliation](evidence/reconciliation_2026-12-22.md) |
-| Exchange → ClickHouse | p50 1.09 s, p95 2.06 s | [latency](evidence/latency_2026-12-22.txt) |
-| Exchange → silver | p50 15.7 s, p95 20.3 s | same |
-| Minute closes → final candle | p95 60.2 s (30 s of that is allowed lateness) | same |
+| Exchange → ClickHouse | p50 1.20 s, p95 2.14 s | [latency](evidence/latency_2026-12-24.txt) |
+| Exchange → silver | p50 16.1 s, p95 20.5 s | same |
+| Minute closes → final candle | p95 60.6 s (30 s of that is allowed lateness) | same |
 | Spark killed mid-batch | 45 444 trades checked, 0 lost, 0 doubled | [drill](evidence/drill_kill_spark_2026-12-23.md) |
 | Compaction | 49 788 → 5 and 50 159 → 8 files | [maintenance](evidence/maintenance_2026-12-22.txt) |
-| Memory of the stack | about 3.6 GiB, Spark up to 2.2 | [phase 6](evidence/phase6_observability_2026-12-22.txt) |
+| Memory of the stack | about 3.9 GiB, Spark 2.3 of it | [docker stats](evidence/docker_stats_v1_2026-12-24.txt) |
 
 ## Questions that will come
 **Is it exactly-once?** Effectively, from Kafka on: offsets in the checkpoint, atomic commits, MERGE on keys. ClickHouse is at-least-once with deduplication on read. From the exchange to the producer it is at-most-once, and that is why gaps are detected and filled.

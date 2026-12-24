@@ -32,6 +32,7 @@ Output of real runs. Shortened or annotated where a file says so. All times are 
 ## Performance and operation
 | Date | File | What |
 |---|---|---|
+| 2026-12-24 | [latency](latency_2026-12-24.txt) | p50, p95, p99 per path, after the last change to the gold writer |
 | 2026-12-22 | [latency](latency_2026-12-22.txt) | p50, p95, p99 per path |
 | 2026-12-22 | [maintenance](maintenance_2026-12-22.txt) | Files per table before and after the first compaction |
 | 2026-12-22 | [phase5_hourly](phase5_hourly_2026-12-22.txt) | Two scheduled maintenance cycles, one with a commit conflict |
@@ -39,6 +40,7 @@ Output of real runs. Shortened or annotated where a file says so. All times are 
 | 2026-12-22 | [phase6_observability](phase6_observability_2026-12-22.txt) | `make demo`, an alert firing and clearing, memory per service |
 | 2026-12-22 | [phase4_live](phase4_live_2026-12-22.txt) | Serving layer: memory, latency, equality checks |
 | 2026-12-19 | [spark_live](spark_live_2026-12-19.txt) | First run of bronze and silver, catching up a day of backlog |
+| 2026-12-24 | [docker_stats_v1](docker_stats_v1_2026-12-24.txt) | Memory per service, the numbers in the README |
 | 2026-12-20 | [docker_stats_phase3](docker_stats_phase3_2026-12-20.txt) | Memory per service |
 | 2026-12-18 | [docker_stats_phase2](docker_stats_phase2_2026-12-18.txt) | Memory per service, bytes per record on disk |
 

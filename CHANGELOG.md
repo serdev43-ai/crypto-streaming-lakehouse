@@ -4,6 +4,12 @@ All notable changes, grouped by phase. Format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Phase 9 — final documentation (2026-12-23)
+- New documents: data model, cost estimate for AWS, what changes at 100 times the load, interview notes, indexes of decisions and evidence. The README was rewritten around guarantees, failures and limitations.
+- CI: the producer against a real broker and registry, and a check of the links in the documentation (`make check-links`).
+- Removed: the topic `md.trades.backfill.v1`. Nothing ever wrote to it; dumps go into bronze directly (ADR 0010).
+- Phase 8 (Kubernetes) was optional and is left out: the laptop has no memory for it.
+
 ### Phase 7 — failure drills, runbooks, AWS mirror (2026-12-23)
 - Six failure drills (`make drills`). Each writes a transcript with the alert times and proves by SQL that nothing was lost or doubled (`make drill-proof`).
 - `make dlq-redrive`: sends records from the dead-letter topic back; a dry run by default, never twice.
