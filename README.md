@@ -9,7 +9,7 @@
 <!-- demo.gif goes here -->
 
 - **Two paths that check each other.** Spark writes candles to Iceberg and ClickHouse; ClickHouse also reads Kafka itself. `make verify-serving` compares them.
-- **Exact against the exchange.** After the daily backfill all 21 600 one-minute candles of a day equal Binance's official ones ([21 Dec](docs/evidence/reconciliation_2026-12-21.md), [22 Dec](docs/evidence/reconciliation_2026-12-22.md)).
+- **Exact against the exchange.** After the daily backfill all 21 600 one-minute candles of a day equal Binance's official ones ([21 Dec](docs/evidence/reconciliation_2026-12-21.md), [22 Dec](docs/evidence/reconciliation_2026-12-22.md), [23 Dec](docs/evidence/reconciliation_2026-12-23.md)).
 - **Broken on purpose, six ways.** Every drill ends with a proof in SQL ([below](#breaking-it-on-purpose)).
 
 Every measured number here links to raw output in [`docs/evidence/`](docs/evidence/README.md).
