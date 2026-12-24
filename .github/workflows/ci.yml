@@ -94,3 +94,32 @@ jobs:
       # sha256-pinned connector jars, so CI and the laptop run the same Spark.
       - name: Spark tests
         run: make test-spark
+
+  integration:
+    name: producer against a real broker and registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked
+      # Only the test that brings its own data. The others need live Binance traffic, which may be
+      # blocked for GitHub's runners (US); `make test-int` runs all of them against `make up`.
+      - name: Start Redpanda
+        run: |
+          cp .env.example .env
+          docker compose --project-directory . -f compose/docker-compose.yml -p csl --profile lite \
+            up -d --wait redpanda
+      - run: uv run pytest -m integration -v tests/integration/test_producer_kafka.py
+
+  links:
+    name: links in the documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # Offline: files and headings only, so that another site's outage does not fail a build.
+      - run: make check-links ARGS=--offline

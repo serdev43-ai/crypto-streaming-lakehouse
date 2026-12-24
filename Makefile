@@ -50,6 +50,12 @@ test-spark: ## Spark tests inside the Spark image (no Java needed on the host)
 test-int: ## Integration tests (needs the compose stack: make up)
 	$(UV) pytest -m integration -v
 
+# Our own GitHub URLs are left out until the repository is public; localhost needs the stack.
+.PHONY: check-links
+check-links: ## Links in README and docs (lychee in Docker); ARGS=--offline checks files and headings only
+	docker run --rm -v $(CURDIR):/repo:ro -w /repo lycheeverse/lychee:0.24.2 --no-progress --include-fragments \
+		--exclude 'github.com/serdev43-ai' --exclude 'localhost' $(ARGS) README.md CHANGELOG.md 'docs/**/*.md'
+
 .PHONY: test-alerts
 test-alerts: ## Prometheus config, rules and alert unit tests (promtool in Docker)
 	docker run --rm --entrypoint sh -v $(CURDIR)/compose/prometheus:/etc/prometheus:ro $(PROMETHEUS_IMAGE) -c \
