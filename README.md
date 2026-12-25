@@ -270,7 +270,7 @@ All decisions: [docs/adr](docs/adr/README.md).
 | `infra/terraform/` | AWS mirror: module, plan-only and emulator environments |
 | `scripts/` | drills, demo, recording, emulator run |
 | `tests/` | `unit`, `spark`, `integration`, `fixtures` (real recorded Binance data) |
-| `docs/` | [data model](docs/data_model.md), [data sources](docs/data_sources.md), [decisions](docs/adr/README.md), [runbooks](docs/runbooks/README.md), [evidence](docs/evidence/README.md), [cost](docs/cost.md), [100×](docs/scaling_100x.md), [AWS](docs/aws_mapping.md), [the brief](docs/PROJECT_BRIEF.md) |
+| `docs/` | [data model](docs/data_model.md), [data sources](docs/data_sources.md), [decisions](docs/adr/README.md), [runbooks](docs/runbooks/README.md), [evidence](docs/evidence/README.md), [cost](docs/cost.md), [100×](docs/scaling_100x.md), [AWS](docs/aws_mapping.md) |
 
 ## License
 
